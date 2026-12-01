@@ -495,11 +495,11 @@ const Header = ({ user, currentView, setCurrentView, handleLogout, setSelectedAr
         {/* Clean top banner with subtle gradient */}
         <div style={{ background: 'linear-gradient(180deg, #ffffff 0%, #f9fafb 100%)' }}>
           <div className="container mx-auto px-6">
-            <div className="flex items-center justify-between py-3">
+            <div className="flex items-center justify-between py-1.5">
               {/* LEFT: Logo + Date */}
               <div className="flex items-center gap-5">
                 <div className="flex items-center cursor-pointer group" onClick={() => setCurrentView('home')}>
-                  <div className="flex-shrink-0 h-[68px] w-[190px] p-0 group cursor-pointer relative overflow-hidden flex items-center justify-center">
+                  <div className="flex-shrink-0 h-[52px] w-[150px] p-0 group cursor-pointer relative overflow-hidden flex items-center justify-center">
                     <VideoLogo className="h-full w-full transition-transform duration-300 group-hover:scale-105" />
                   </div>
                 </div>
@@ -607,7 +607,7 @@ const Header = ({ user, currentView, setCurrentView, handleLogout, setSelectedAr
 
       <header className="hidden lg:block bg-[#E53935]/95 backdrop-blur-xl backdrop-saturate-150 sticky top-0 z-50">
         <div className="container mx-auto px-6">
-          <nav className="flex items-center justify-between h-12">
+          <nav className="flex items-center justify-between h-11">
             {/* Left: Navigation Links with subtle dividers */}
             <div className="flex items-center h-full">
               <button
