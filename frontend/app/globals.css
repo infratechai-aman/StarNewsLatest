@@ -361,12 +361,8 @@ img {
   overflow: hidden;
 }
 
-.premium-ad-banner img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center;
-}
+/* (old rule forced object-fit: cover on every header-ad image and cropped banners;
+   the banner now sizes itself in HomePage.jsx so the whole creative is visible) */
 
 /* Sidebar Advertisement */
 .sidebar-ad-container {

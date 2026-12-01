@@ -443,7 +443,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
       const el = heroRowRef.current
       if (!el || window.innerWidth < 1024) return
       const top = el.getBoundingClientRect().top + window.scrollY
-      const h = Math.round(Math.min(780, Math.max(440, window.innerHeight - top - 16)))
+      const h = Math.round(Math.min(820, Math.max(600, window.innerHeight - top - 16)))
       setHeroHeight((prev) => (Math.abs(prev - h) > 2 ? h : prev))
     }
     measure()
@@ -861,7 +861,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               <img
                 src={proxyImageUrl(premiumAdSettings.imageUrl)}
                 alt={premiumAdSettings.title || 'Advertisement'}
-                className="relative block w-full h-auto max-h-[180px] sm:max-h-[200px] lg:max-h-[110px] object-contain mx-auto"
+                className="relative block w-full h-auto max-h-[180px] sm:max-h-[200px] lg:max-h-[120px] [@media(min-width:1024px)_and_(min-height:880px)]:max-h-[160px] object-contain mx-auto"
               />
             </a>
           ) : (
@@ -1045,7 +1045,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
 
         {/* HERO ROW: exactly the screen height left under the header, so all 5 featured
             stories (and the sidebar) are visible without scrolling and nothing is left empty */}
-        <div ref={heroRowRef} className="grid grid-cols-12 gap-5" style={{ height: heroHeight ? `${heroHeight}px` : 'max(460px, calc(100vh - 300px))' }}>
+        <div ref={heroRowRef} className="grid grid-cols-12 gap-5" style={{ height: heroHeight ? `${heroHeight}px` : 'max(600px, calc(100vh - 300px))' }}>
 
           {/* LEFT: 2 big featured stories side by side (the old single hero split in two).
               Height follows the screen so the whole hero row is visible on any desktop. */}
@@ -1056,12 +1056,14 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                 onClick={() => handleNewsClick(item)}
                 className="relative h-full overflow-hidden cursor-pointer group bg-gray-100 rounded-xl shadow-md"
               >
+                {/* Whole poster visible (news photos here are often text posters); blurred copy fills the sides */}
+                <Image src={proxyImageUrl(resolveNewsImage(item))} alt="" aria-hidden="true" fill sizes="660px" className="object-cover scale-110 blur-2xl opacity-70" onError={fallbackNewsImage} />
                 <Image
                   src={proxyImageUrl(resolveNewsImage(item))}
                   alt={getLocalizedText(item.title, language)}
                   fill
                   sizes="(min-width: 1024px) 660px, 100vw"
-                  className="object-cover w-full h-full transition-transform duration-700 group-hover:scale-[1.03]"
+                  className="object-contain w-full h-full transition-transform duration-700 group-hover:scale-[1.02]"
                   priority={idx === 0}
                   onError={fallbackNewsImage}
                 />
