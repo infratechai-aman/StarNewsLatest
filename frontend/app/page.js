@@ -1,3 +1,4 @@
+import { FEATURED_LIMIT } from '@/lib/featured'
 import ClientApp from '@/components/ClientApp'
 
 // This enables Incremental Static Regeneration (ISR) to severely limit DB reads
@@ -27,6 +28,7 @@ async function fetchInitialNews() {
     const snapshot = await withDeadline(db.collection('news_articles')
       .where('approvalStatus', '==', 'approved')
       .where('active', '==', true)
+      .orderBy('publishedAt', 'desc') // newest 100 (index: approvalStatus+active+publishedAt); unordered missed new articles
       .limit(100)
       .get(), 5000)
 
@@ -68,8 +70,10 @@ async function fetchInitialNews() {
     articles.sort((a, b) => new Date(b.publishedAt || b.createdAt) - new Date(a.publishedAt || a.createdAt))
 
     // Featured news goes to top 6 boxes
-    const featured = articles.filter(a => a.featured)
-    const nonFeatured = articles.filter(a => !a.featured)
+    // Only the 5 newest featured stories are featured (older ones fall back to normal lists)
+    const featured = articles.filter(a => a.featured).slice(0, FEATURED_LIMIT)
+    const featuredIds = new Set(featured.map(a => a.id))
+    const nonFeatured = articles.filter(a => !featuredIds.has(a.id))
     const topNews = [...featured, ...nonFeatured].slice(0, 6)
     const topNewsIds = new Set(topNews.map(a => a.id))
     const remaining = articles.filter(a => !topNewsIds.has(a.id))
