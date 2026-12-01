@@ -2,6 +2,7 @@ import { getDb } from '@/lib/firebaseAdmin';
 import { requireSuperAdmin } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import { purgeCache } from '@/lib/cache';
+import { enforceFeaturedLimit } from '@/lib/featured';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,6 +56,7 @@ export async function POST(request) {
 
         await docRef.set(updateData, { merge: true });
 
+        await enforceFeaturedLimit(db).catch(() => {});
         purgeCache('news_');
         purgeCache('admin_news_list_');
         purgeCache('admin_pending');

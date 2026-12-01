@@ -1,5 +1,6 @@
 import { getDb } from '@/lib/firebaseAdmin';
 import { requireSuperAdmin } from '@/lib/auth';
+import { enforceFeaturedLimit } from '@/lib/featured';
 import { NextResponse } from 'next/server';
 import { translateText } from '@/lib/translation';
 import { purgeCache, getCache, setCache } from '@/lib/cache';
@@ -102,6 +103,7 @@ export async function POST(request) {
             thumbnailUrl: thumbnailUrl || mainImage || '',
             thumbnails: thumbnails || (thumbnailUrl ? [thumbnailUrl] : []),
             featured: featured || false,
+            ...(featured ? { featuredAt: new Date().toISOString() } : {}),
             showOnHome: showOnHome !== false,
             authorName: authorName || 'Admin',
             approvalStatus: 'approved',
@@ -113,6 +115,7 @@ export async function POST(request) {
         };
 
         const docRef = await db.collection('news_articles').add(newArticle);
+        if (newArticle.featured) await enforceFeaturedLimit(db);
         purgeCache('news_');
         purgeCache('admin_news_list_'); // Invalidate admin list cache
 

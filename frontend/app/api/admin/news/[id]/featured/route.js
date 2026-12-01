@@ -2,6 +2,7 @@ import { getDb } from '@/lib/firebaseAdmin';
 import { requireSuperAdmin } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import { purgeCache } from '@/lib/cache';
+import { enforceFeaturedLimit } from '@/lib/featured';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,10 +24,11 @@ export async function POST(request, { params }) {
         }
 
         const newStatus = !doc.data().featured;
-        await docRef.update({ featured: newStatus });
+        await docRef.update(newStatus ? { featured: true, featuredAt: new Date().toISOString() } : { featured: false });
+        const unfeatured = newStatus ? await enforceFeaturedLimit(db) : [];
         purgeCache('news_');
 
-        return NextResponse.json({ success: true, featured: newStatus });
+        return NextResponse.json({ success: true, featured: newStatus, unfeatured });
     } catch (error) {
         console.error('Error toggling admin news featured status:', error);
         return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

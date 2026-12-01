@@ -1,5 +1,6 @@
 import { getDb } from '@/lib/firebaseAdmin';
 import { requireSuperAdmin } from '@/lib/auth';
+import { enforceFeaturedLimit } from '@/lib/featured';
 import { NextResponse } from 'next/server';
 import { translateText } from '@/lib/translation';
 import { purgeCache } from '@/lib/cache';
@@ -61,7 +62,9 @@ export async function PUT(request, { params }) {
         delete updateData.id;
         delete updateData.createdAt;
 
+        if (updateData.featured === true && !doc.data()?.featured) updateData.featuredAt = new Date().toISOString();
         await docRef.update(updateData);
+        if (updateData.featured === true || updateData.approvalStatus === 'approved') await enforceFeaturedLimit(db);
         purgeCache('news_');
         purgeCache('admin_news_list_'); // Invalidate admin list cache
 
