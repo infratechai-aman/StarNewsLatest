@@ -66,8 +66,9 @@ export function chunkText(text, maxEncodedBytes = 900) {
         // Prefer natural boundaries inside the safe prefix
         let breakPoint = windowStr.lastIndexOf('\n\n');
         if (breakPoint < safeMaxIdx * 0.4) breakPoint = windowStr.lastIndexOf('\n');
-        if (breakPoint < safeMaxIdx * 0.4) breakPoint = windowStr.lastIndexOf('। ');
-        if (breakPoint < safeMaxIdx * 0.4) breakPoint = windowStr.lastIndexOf('. ');
+        // Sentence ends: cut AFTER the punctuation so "।"/"." stays with its sentence
+        if (breakPoint < safeMaxIdx * 0.4) { const k = windowStr.lastIndexOf('। '); breakPoint = k >= 0 ? k + 1 : -1; }
+        if (breakPoint < safeMaxIdx * 0.4) { const k = windowStr.lastIndexOf('. '); breakPoint = k >= 0 ? k + 1 : -1; }
         if (breakPoint < safeMaxIdx * 0.4) breakPoint = windowStr.lastIndexOf(' ');
         if (breakPoint <= 0) breakPoint = safeMaxIdx;
 
@@ -145,8 +146,8 @@ async function translateChunk(chunk, targetLang, sourceHint = 'auto') {
             sourceHint && sourceHint !== 'auto'
                 ? sourceHint
                 : /[\u0900-\u097F]/.test(clean)
-                ? 'hi'
-                : 'en';
+                    ? 'hi'
+                    : 'en';
         if (resolvedSource !== targetLang) {
             try {
                 const res = await fetchWithTimeout(
@@ -175,42 +176,83 @@ async function translateChunk(chunk, targetLang, sourceHint = 'auto') {
  * Translates full text into a single target language using byte-safe chunking.
  * Returns `{ translated, detectedLang, ok }`.
  */
-export async function translateToTarget(text, targetLang, sourceHint = 'auto') {
-    if (!text) return { translated: '', detectedLang: sourceHint, ok: true };
-    const cleanInput = /<[^>]+>/.test(String(text))
-        ? stripHtmlForTranslation(text)
-        : String(text);
+const escapeHtmlText = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const decodeEntities = (t) => String(t)
+    .replace(/&nbsp;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"').replace(/&#39;/gi, "'").replace(/&amp;/gi, '&');
 
-    const chunks = chunkText(cleanInput);
-    const outChunks = [];
-    let detected = sourceHint;
-    let anySuccess = false;
+async function translateChunkWithRetry(chunk, targetLang, hint) {
+    const first = await translateChunk(chunk, targetLang, hint);
+    if (first && first.text) return first;
+    await sleep(400);
+    return translateChunk(chunk, targetLang, hint);
+}
 
-    for (let i = 0; i < chunks.length; i += 2) {
-        const pair = chunks.slice(i, i + 2);
-        const resPair = await Promise.all(
-            pair.map((c) => translateChunk(c, targetLang, detected !== 'auto' ? detected : sourceHint))
-        );
-        for (let j = 0; j < resPair.length; j++) {
-            const item = resPair[j];
-            if (item && item.text) {
-                anySuccess = true;
-                if (detected === 'auto' && TARGET_LANGUAGES.includes(item.detectedLang)) {
-                    detected = item.detectedLang;
-                }
-                outChunks.push(item.text);
+// Translate plain text paragraph by paragraph so the structure (and spacing) is kept.
+async function translatePlain(text, targetLang, state) {
+    const parts = String(text).split(/(\n{2,})/);
+    const out = [];
+    for (const part of parts) {
+        if (!part.trim() || /^\n+$/.test(part)) { out.push(part); continue; }
+        const pieces = chunkText(part);
+        const done = [];
+        for (const piece of pieces) {
+            const hint = state.detected !== 'auto' ? state.detected : state.sourceHint;
+            const r = await translateChunkWithRetry(piece, targetLang, hint);
+            if (r && r.text) {
+                state.anySuccess = true;
+                if (state.detected === 'auto' && TARGET_LANGUAGES.includes(r.detectedLang)) state.detected = r.detectedLang;
+                done.push(r.text.trim());
             } else {
-                outChunks.push(pair[j]);
+                state.complete = false;
+                done.push(piece);
             }
         }
-        if (i + 2 < chunks.length) await sleep(50);
+        out.push(done.join(' '));
+    }
+    return out.join('');
+}
+
+const BLOCK_RE = /(<(p|h[1-6]|li|blockquote|figcaption|td|th)\b[^>]*>)([\s\S]*?)(<\/\2\s*>)/gi;
+
+/**
+ * Translates text (plain or HTML) into one language.
+ * HTML: each paragraph/heading/list item is translated in place, so the article keeps
+ * its layout, images and YouTube blocks (inline styling inside a paragraph is not kept
+ * in the translated copy). Returns { translated, detectedLang, ok, complete }.
+ */
+export async function translateToTarget(text, targetLang, sourceHint = 'auto') {
+    if (!text) return { translated: '', detectedLang: sourceHint, ok: true, complete: true };
+    const state = { detected: sourceHint, sourceHint, anySuccess: false, complete: true };
+    const input = String(text);
+
+    if (/<[^>]+>/.test(input)) {
+        const matches = [...input.matchAll(BLOCK_RE)];
+        if (matches.length) {
+            let result = '';
+            let last = 0;
+            for (const m of matches) {
+                result += input.slice(last, m.index);
+                const open = m[1], inner = m[3], close = m[4];
+                const plain = decodeEntities(inner.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')).trim();
+                if (!plain || !/\p{L}/u.test(plain)) {
+                    result += m[0];
+                } else {
+                    const tr = await translatePlain(plain, targetLang, state);
+                    result += open + escapeHtmlText(tr).replace(/\n/g, '<br>') + close;
+                }
+                last = m.index + m[0].length;
+            }
+            result += input.slice(last);
+            return { translated: result, detectedLang: state.detected, ok: state.anySuccess, complete: state.complete };
+        }
+        const plain = stripHtmlForTranslation(input);
+        const tr = await translatePlain(plain, targetLang, state);
+        return { translated: tr, detectedLang: state.detected, ok: state.anySuccess, complete: state.complete };
     }
 
-    return {
-        translated: outChunks.join('\n\n'),
-        detectedLang: detected,
-        ok: anySuccess,
-    };
+    const tr = await translatePlain(input, targetLang, state);
+    return { translated: tr, detectedLang: state.detected, ok: state.anySuccess, complete: state.complete };
 }
 
 /**
@@ -252,8 +294,8 @@ export async function translateText(text, fromLang = 'auto') {
     const detected = TARGET_LANGUAGES.includes(firstRes.detectedLang)
         ? firstRes.detectedLang
         : hasDevanagari
-        ? 'hi'
-        : 'en';
+            ? 'hi'
+            : 'en';
 
     const results = {
         [detected]: rawText,

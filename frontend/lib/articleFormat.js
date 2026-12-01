@@ -26,7 +26,12 @@ export function formatArticleHtml(raw) {
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
       .replace(/\*\*/g, '')
   }
-  // Plain text / markdown article: build paragraphs and headings
+  // Plain text / markdown article: build paragraphs and headings.
+  // Old machine translations were glued back with blank lines in the middle of
+  // sentences ("…हलचल तेज\n\n। डीएमके…"). Re-join those before building paragraphs.
+  s = s
+    .replace(/\s*\n{2,}\s*(?=[।॥.,;:!?)\]”’"])/g, '')
+    .replace(/([^\n]{60,}[^।॥.!?:"”’)\]\s])[ \t]*\n{2,}[ \t]*(?=[^\n#])/g, '$1 ')
   const blocks = s.split(/\n{2,}|\r\n\r\n|(?=\n#{1,6}\s)/).map(b => b.trim()).filter(Boolean)
   return blocks.map((b) => {
     const h = b.match(/^(#{1,6})\s+([^\n]+)\n?([\s\S]*)$/)
