@@ -19,7 +19,7 @@ import { Separator } from '@/components/ui/separator'
 import { admin, news, auth, categories, authenticatedFetch, getFreshToken } from '@/lib/api'
 import {
   getContentSettings, saveContentSettings, savePremiumAdSettings, saveSidebarAdSettings,
-  saveTrendingSettings, markNewsAsTrending, getTrendingNewsIds, saveArticleAdSettings, saveBusinessAdSettings
+  saveTrendingSettings, markNewsAsTrending, getTrendingNewsIds, saveArticleAdSettingsRemote as saveArticleAdSettings, saveBusinessAdSettingsRemote as saveBusinessAdSettings, fetchArticleAdSettings, fetchBusinessAdSettings, migrateLocalAdsToServer
 } from '@/lib/contentStore'
 import {
   LayoutDashboard, Newspaper, AlertCircle, Megaphone, Navigation,
@@ -254,6 +254,12 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
     const settings = getContentSettings()
     setContentSettings(settings)
     loadBusinessPromotions() // Load initial promotions data
+    // Article/business ads now live on the server: pull them so this admin sees
+    // what visitors see (not just what this browser saved earlier).
+    migrateLocalAdsToServer()
+      .then(() => Promise.all([fetchArticleAdSettings(), fetchBusinessAdSettings()]))
+      .then(() => setContentSettings(getContentSettings()))
+      .catch(() => {})
   }, [])
 
   // Load pending items
@@ -4956,7 +4962,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                 <div className="border border-gray-100 rounded-2xl p-6 bg-gray-50/50 animate-in fade-in zoom-in-95 duration-200">
                   <div className="grid gap-6 md:grid-cols-2 mb-6">
                     <div className="space-y-2">
-                      <Label className="text-gray-700 font-semibold">Ad Image URL or Upload <span className="text-xs font-normal text-emerald-500 ml-1">(Auto-compressed)</span></Label>
+                      <Label className="text-gray-700 font-semibold">📱 Mobile Ad Image <span className="text-xs font-normal text-gray-500 ml-1">1200 × 220 px (about 5.5 : 1)</span></Label>
                       <div className="flex gap-2">
                         <Input
                           placeholder="https://example.com/ad-image.jpg"
@@ -5011,6 +5017,59 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                           </Button>
                         )}
                       </div>
+                    </div>
+                    <div className="space-y-2">
+                      <Label className="text-gray-700 font-semibold">🖥️ Desktop Ad Image <span className="text-xs font-normal text-gray-500 ml-1">1280 × 160 px (8 : 1 wide strip) · for sharp screens 2560 × 320 px</span></Label>
+                      <div className="flex gap-2">
+                        <Input
+                          placeholder="https://example.com/desktop-ad.jpg"
+                          value={contentSettings.premiumAd?.desktopImageUrl || ''}
+                          onChange={(e) => setContentSettings({
+                            ...contentSettings,
+                            premiumAd: { ...contentSettings.premiumAd, desktopImageUrl: e.target.value }
+                          })}
+                          className="flex-1 bg-white rounded-xl"
+                        />
+                        <input
+                          type="file"
+                          id="premium-desktop-ad-file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0]
+                            if (!file) return
+                            setUploadingPremiumAd(true)
+                            const url = await compressAndUpload(file)
+                            if (url) {
+                              setContentSettings((cs) => ({ ...cs, premiumAd: { ...cs.premiumAd, desktopImageUrl: url } }))
+                              toast({ title: 'Desktop image uploaded!' })
+                            }
+                            setUploadingPremiumAd(false)
+                            e.target.value = ''
+                          }}
+                        />
+                        <Button
+                          variant="outline"
+                          className="rounded-xl bg-white border-purple-200 hover:bg-purple-50 hover:text-purple-700 text-purple-600 font-medium"
+                          onClick={() => document.getElementById('premium-desktop-ad-file')?.click()}
+                          disabled={uploadingPremiumAd}
+                        >
+                          {uploadingPremiumAd ? <RefreshCw className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}
+                          {uploadingPremiumAd ? 'Uploading...' : 'Upload'}
+                        </Button>
+                        {contentSettings.premiumAd?.desktopImageUrl && (
+                          <Button
+                            variant="destructive"
+                            size="icon"
+                            className="rounded-xl h-10 w-10"
+                            onClick={() => setContentSettings({ ...contentSettings, premiumAd: { ...contentSettings.premiumAd, desktopImageUrl: '' } })}
+                            title="Delete desktop image"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-gray-500">If no desktop image is set, desktop shows the mobile image (whole, with blurred sides).</p>
                     </div>
                     <div className="space-y-2">
                       <Label className="text-gray-700 font-semibold">Ad Link URL</Label>

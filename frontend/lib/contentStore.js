@@ -112,7 +112,7 @@ export const getPremiumAdSettings = async () => {
         if (data.enabled === false) {
             return { enabled: false, imageUrl: '', linkUrl: '', title: '' }
         }
-        if (data.enabled && data.imageUrl) {
+        if (data.enabled && (data.imageUrl || data.desktopImageUrl)) {
             return data
         }
         return { ...defaultSettings.premiumAd, enabled: false }
@@ -345,4 +345,59 @@ export default {
     isSidebarAdVisible,
     isTrendingSectionVisible,
     resetContentSettings
+}
+
+// ── Server-backed article/business ads (visible to every visitor on every device) ──
+const postAdSlot = async (slot, body) => {
+    try {
+        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : ''
+        await fetch(`/api/ads/${slot}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+            body: JSON.stringify(body),
+        })
+    } catch { /* keep local copy; admin can save again */ }
+}
+
+const pullAdSlot = async (slot, localKey) => {
+    try {
+        const res = await fetch(`/api/ads/${slot}`)
+        const data = await res.json()
+        if (data && data.settings) {
+            const settings = getContentSettings()
+            settings[localKey] = { ...(settings[localKey] || {}), ...data.settings }
+            saveContentSettings(settings)
+        }
+    } catch { /* offline: use the cached copy */ }
+}
+
+export const fetchArticleAdSettings = async () => { await pullAdSlot('article', 'articleAd'); return getArticleAdSettings() }
+export const fetchBusinessAdSettings = async () => { await pullAdSlot('business', 'businessAd'); return getBusinessAdSettings() }
+
+// Admin saves: keep the old local behaviour and also store on the server.
+export const saveArticleAdSettingsRemote = (adSettings) => {
+    const res = saveArticleAdSettings(adSettings)
+    postAdSlot('article', getContentSettings().articleAd || adSettings)
+    return res
+}
+export const saveBusinessAdSettingsRemote = (adSettings) => {
+    const res = saveBusinessAdSettings(adSettings)
+    postAdSlot('business', getContentSettings().businessAd || adSettings)
+    return res
+}
+
+// One-time migration: ads that were saved only in this admin browser get copied to
+// the server (if the server has none yet), so every visitor starts seeing them.
+export const migrateLocalAdsToServer = async () => {
+    for (const [slot, key] of [['article', 'articleAd'], ['business', 'businessAd']]) {
+        try {
+            const res = await fetch(`/api/ads/${slot}`)
+            const data = await res.json()
+            const local = getContentSettings()[key]
+            const hasLocalImage = slot === 'article'
+                ? Boolean(local?.banner?.imageUrl || local?.sticky?.imageUrl)
+                : Boolean(local?.imageUrl)
+            if (!data?.settings && hasLocalImage) await postAdSlot(slot, local)
+        } catch { /* try again next time */ }
+    }
 }

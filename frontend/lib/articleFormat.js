@@ -29,9 +29,7 @@ export function formatArticleHtml(raw) {
   // Plain text / markdown article: build paragraphs and headings.
   // Old machine translations were glued back with blank lines in the middle of
   // sentences ("…हलचल तेज\n\n। डीएमके…"). Re-join those before building paragraphs.
-  s = s
-    .replace(/\s*\n{2,}\s*(?=[।॥.,;:!?)\]”’"])/g, '')
-    .replace(/([^\n]{60,}[^।॥.!?:"”’)\]\s])[ \t]*\n{2,}[ \t]*(?=[^\n#])/g, '$1 ')
+  s = repairGluedText(s)
   const blocks = s.split(/\n{2,}|\r\n\r\n|(?=\n#{1,6}\s)/).map(b => b.trim()).filter(Boolean)
   return blocks.map((b) => {
     const h = b.match(/^(#{1,6})\s+([^\n]+)\n?([\s\S]*)$/)
@@ -55,4 +53,12 @@ export function stripMarkdown(text) {
     .replace(/\*\*/g, '')
     .replace(/\s{2,}/g, ' ')
     .trim()
+}
+
+// Old machine translations were glued back with blank lines in the middle of
+// sentences. Join those pieces again (used for display and before re-translating).
+export function repairGluedText(text) {
+  return String(text || '')
+    .replace(/\s*\n{2,}\s*(?=[।॥.,;:!?)\]”’"])/g, '')
+    .replace(/([^\n]{60,}[^।॥.!?:"”’)\]\s])[ \t]*\n{2,}[ \t]*(?=[^\n#])/g, '$1 ')
 }

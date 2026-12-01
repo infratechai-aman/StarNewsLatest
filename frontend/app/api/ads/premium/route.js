@@ -25,8 +25,9 @@ export async function GET() {
             const data = doc.data()
             const isExplicitlyDisabled = data.enabled === false;
             responseData = {
-                enabled: isExplicitlyDisabled ? false : Boolean(data.enabled && data.imageUrl),
+                enabled: isExplicitlyDisabled ? false : Boolean(data.enabled && (data.imageUrl || data.desktopImageUrl)),
                 imageUrl: data.imageUrl || '',
+                desktopImageUrl: data.desktopImageUrl || '',
                 linkUrl: data.linkUrl || '',
                 title: data.title || ''
             };
@@ -64,6 +65,7 @@ export async function POST(request) {
             updateData.enabled = Boolean(body.enabled)
         }
         if (typeof body.imageUrl !== 'undefined') updateData.imageUrl = body.imageUrl
+        if (typeof body.desktopImageUrl !== 'undefined') updateData.desktopImageUrl = body.desktopImageUrl
         if (typeof body.linkUrl !== 'undefined') updateData.linkUrl = body.linkUrl
         if (typeof body.title !== 'undefined') updateData.title = body.title
 

@@ -8,10 +8,10 @@ import { Eye, Clock, ArrowLeft, Share2, Bookmark, Facebook, Twitter, MessageCirc
 import Image from 'next/image'
 import { getLocalizedText, getLocalizedHtml, getTranslatedCategory } from '@/lib/newsData'
 import { useLanguage } from '@/contexts/LanguageContext'
-import { getArticleAdSettings } from '@/lib/contentStore'
+import { getArticleAdSettings, fetchArticleAdSettings } from '@/lib/contentStore'
 import { news } from '@/lib/api'
 import DOMPurify from 'dompurify'
-import { formatArticleHtml, stripMarkdown } from '@/lib/articleFormat'
+import { formatArticleHtml, stripMarkdown, repairGluedText } from '@/lib/articleFormat'
 import { proxyImageUrl } from '@/lib/imageProxy'
 import { extractYouTubeId } from '@/lib/youtube'
 import { translateToTarget } from '@/lib/translation'
@@ -125,6 +125,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
       }
     }
     loadSettings()
+    fetchArticleAdSettings().then((st) => st && setArticleAdSettings(st)).catch(() => {})
     if (typeof window !== 'undefined') {
       window.addEventListener('adSettingsChanged', loadSettings)
       window.addEventListener('storage', loadSettings)
@@ -209,7 +210,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
 
     if (!activeArticle?.id) return
 
-    const cacheKey = `tr_v3_${activeArticle.id}_${language}`
+    const cacheKey = `tr_v4_${activeArticle.id}_${language}`
     try {
       const cached = sessionStorage.getItem(cacheKey)
       if (cached) {
@@ -221,10 +222,22 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
       }
     } catch {}
 
-    const extractSource = (raw) =>
-      typeof raw === 'string'
-        ? raw.trim()
-        : (raw && typeof raw === 'object' ? (raw.hi || raw.mr || raw.en || '').trim() : '')
+    // Old machine translations were saved as sentence fragments, one per paragraph
+    // ("Is. An important decision…", "। डीएमके…"). Count those break marks.
+    const brokenScore = (txt) => {
+      if (!txt || typeof txt !== 'string' || /<p[\s>]/i.test(txt)) return 0
+      const paras = txt.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)
+      return paras.filter((p, i) => i > 0 && (/^[।॥.,;:]/.test(p) || (p.length < 45 && /[.।]$/.test(p)) || /^(Is|Are|Was|Were|Has|Have|Had|Will|Can)\b/.test(p))).length
+    }
+    const looksBroken = (txt) => brokenScore(txt) >= 2
+    // Translate from the cleanest stored language version.
+    const extractSource = (raw) => {
+      if (typeof raw === 'string') return raw.trim()
+      if (!raw || typeof raw !== 'object') return ''
+      const versions = ['hi', 'mr', 'en'].map((k) => (raw[k] || '').trim()).filter(Boolean)
+      versions.sort((a, b) => brokenScore(a) - brokenScore(b))
+      return repairGluedText(versions[0] || '')
+    }
 
     // Translate when missing, identical to another language slot (failed 429 fallback), or wrong script
     const needsTranslation = (rawField, targetLang) => {
@@ -241,6 +254,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
         .map((k) => (rawField[k] || '').trim())
         .filter(Boolean)
       if (val.length > 8 && others.some((o) => o === val)) return true
+      if (looksBroken(val) && others.some((o) => brokenScore(o) < brokenScore(val))) return true
       const hasDevanagari = /[\u0900-\u097F]/.test(val)
       if (targetLang === 'en' && hasDevanagari) return true
       if (targetLang !== 'en' && !hasDevanagari && /[a-zA-Z]{4,}/.test(val)) return true
@@ -353,7 +367,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
   }
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 md:py-8 min-w-0 overflow-x-hidden" key={language}>
+    <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 md:py-8 min-w-0 overflow-x-hidden supports-[overflow:clip]:overflow-x-clip" key={language}>
       <ReadingProgress />
       {/* Breadcrumbs */}
       <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] md:text-xs font-bold text-gray-500 mb-4 md:mb-6 overflow-hidden whitespace-nowrap min-w-0">
@@ -516,7 +530,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
           })()}
 
           {/* Article Body with Inline Gallery Images */}
-          <div className={`text-gray-800 leading-relaxed space-y-6 pb-6 break-words [overflow-wrap:anywhere] article-prose-content w-full min-w-0 ${
+          <div className={`text-gray-800 leading-relaxed space-y-4 pb-6 break-words [overflow-wrap:anywhere] article-prose-content w-full min-w-0 ${
             fontSizeLevel === 'sm' ? 'text-sm sm:text-base' : fontSizeLevel === 'lg' ? 'text-lg sm:text-xl' : 'text-base sm:text-lg'
           }`}>
             {(() => {
@@ -550,7 +564,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
               if (galleryImgs.length === 0) {
                 return (
                   <div
-                    className="space-y-6 article-prose-content break-words [overflow-wrap:anywhere] w-full min-w-0"
+                    className="space-y-3 article-prose-content break-words [overflow-wrap:anywhere] w-full min-w-0"
                     dangerouslySetInnerHTML={{ __html: sanitizeHtml(content) }}
                   />
                 )
@@ -567,7 +581,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
                 return (
                   <>
                     <div
-                      className="space-y-6 article-prose-content break-words [overflow-wrap:anywhere] w-full min-w-0"
+                      className="space-y-3 article-prose-content break-words [overflow-wrap:anywhere] w-full min-w-0"
                       dangerouslySetInnerHTML={{ __html: sanitizeHtml(content) }}
                     />
                     <div className="my-6 sm:my-8 space-y-6 w-full min-w-0">
@@ -589,7 +603,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
               return (
                 <>
                   <div
-                    className="space-y-6 article-prose-content break-words [overflow-wrap:anywhere] w-full min-w-0"
+                    className="space-y-3 article-prose-content break-words [overflow-wrap:anywhere] w-full min-w-0"
                     dangerouslySetInnerHTML={{ __html: sanitizeHtml(firstPart) }}
                   />
                   <div className="my-6 sm:my-8 space-y-6 w-full min-w-0">
@@ -602,7 +616,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
                   </div>
                   {secondPart && (
                     <div
-                      className="space-y-6 article-prose-content break-words [overflow-wrap:anywhere] w-full min-w-0"
+                      className="space-y-3 article-prose-content break-words [overflow-wrap:anywhere] w-full min-w-0"
                       dangerouslySetInnerHTML={{ __html: sanitizeHtml(secondPart) }}
                     />
                   )}
@@ -610,6 +624,17 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
               )
             })()}
           </div>
+
+          {/* Banner ad after the article text (all screens) */}
+          {articleAdSettings?.banner?.enabled && articleAdSettings.banner.imageUrl && (
+            <a href={articleAdSettings.banner.linkUrl || '#'} target="_blank" rel="noopener noreferrer" className="relative block w-full rounded-2xl overflow-hidden bg-[#0f111a] shadow-sm">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={proxyImageUrl(articleAdSettings.banner.imageUrl)} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-50" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={proxyImageUrl(articleAdSettings.banner.imageUrl)} alt={articleAdSettings.banner.title || 'Advertisement'} className="relative block w-full h-auto max-h-[420px] object-contain mx-auto" />
+              <span className="absolute top-2 right-2 bg-black/60 text-white text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded">Ad</span>
+            </a>
+          )}
 
           {/* Tags */}
           <div className={`${activeArticle.tags?.length ? 'flex' : 'hidden'} flex-wrap items-center gap-2 sm:gap-3 pt-5 border-t border-gray-200 w-full min-w-0`}>
@@ -711,7 +736,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
         </article>
 
         {/* Right Sidebar */}
-        <aside className="lg:col-span-4 space-y-6 sm:space-y-8 w-full min-w-0 overflow-hidden">
+        <aside className="lg:col-span-4 space-y-6 sm:space-y-8 w-full min-w-0 overflow-hidden lg:overflow-visible">
           {/* Related Stories */}
           <div className="w-full min-w-0">
             <div className="flex items-center gap-3 mb-4">
@@ -788,6 +813,18 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
             </div>
           </div>
 
+          {/* Sticky block: stays in view while the reader scrolls the article,
+              so the right side never looks empty (sidebar ad + newsletter). */}
+          <div className="lg:sticky lg:top-24 space-y-6">
+          {articleAdSettings?.sticky?.enabled && articleAdSettings.sticky.imageUrl && (
+            <a href={articleAdSettings.sticky.linkUrl || '#'} target="_blank" rel="noopener noreferrer" className="relative block rounded-2xl overflow-hidden bg-[#0f111a] shadow-md">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={proxyImageUrl(articleAdSettings.sticky.imageUrl)} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-50" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={proxyImageUrl(articleAdSettings.sticky.imageUrl)} alt={articleAdSettings.sticky.title || 'Advertisement'} className="relative block w-full h-auto max-h-[50vh] object-contain mx-auto" />
+              <span className="absolute top-2 right-2 bg-black/60 text-white text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded">Ad</span>
+            </a>
+          )}
           {/* Newsletter / Stay Informed */}
           <div className="bg-red-600 rounded-2xl p-6 sm:p-8 relative overflow-hidden text-white shadow-xl w-full min-w-0">
             <div className="relative z-10 w-full min-w-0">
@@ -815,6 +852,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
                 <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
               </svg>
             </div>
+          </div>
           </div>
         </aside>
       </div>

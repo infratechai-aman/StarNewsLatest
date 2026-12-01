@@ -15,6 +15,8 @@ import {
   getSidebarAdSettings,
   getTrendingSettings,
   getArticleAdSettings,
+  fetchArticleAdSettings,
+  fetchBusinessAdSettings,
   getBusinessAdSettings,
 } from '@/lib/contentStore'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog"
@@ -738,6 +740,9 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
       setSidebarAdSettings(await getSidebarAdSettings())
       setArticleAdSettings(getArticleAdSettings())
       setBusinessAdSettings(getBusinessAdSettings())
+      // Server copy (what the admin saved) for every visitor/device
+      fetchArticleAdSettings().then(setArticleAdSettings).catch(() => {})
+      fetchBusinessAdSettings().then(setBusinessAdSettings).catch(() => {})
       setTrendingSettings(getTrendingSettings())
     }
     loadSettings()
@@ -852,19 +857,30 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
       {/* PREMIUM AD BANNER - ABSOLUTE TOP */}
       {premiumAdSettings?.enabled && (
         <div className={`z-40 relative bg-gradient-to-r from-gray-900 via-red-900 to-gray-900 shadow-xl premium-ad-banner mt-3 md:mt-4 md:mb-4 mb-4 w-full overflow-hidden rounded-none md:rounded-2xl md:mx-auto md:max-w-7xl flex flex-col justify-center ${premiumAdSettings.imageUrl ? '' : 'h-[100px] sm:h-[130px] md:h-40'}`}>
-          {premiumAdSettings.imageUrl ? (
-            <a href={premiumAdSettings.linkUrl || '#'} target="_blank" rel="noopener noreferrer" className="relative block w-full">
-              {/* Whole banner at its own proportions (nothing cut); blurred copy fills any side space */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={proxyImageUrl(premiumAdSettings.imageUrl)} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-50 pointer-events-none" />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={proxyImageUrl(premiumAdSettings.imageUrl)}
-                alt={premiumAdSettings.title || 'Advertisement'}
-                className="relative block w-full h-auto max-h-[180px] sm:max-h-[200px] lg:max-h-[120px] [@media(min-width:1024px)_and_(min-height:880px)]:max-h-[160px] object-contain mx-auto"
-              />
-            </a>
-          ) : (
+          {(premiumAdSettings.imageUrl || premiumAdSettings.desktopImageUrl) ? (() => {
+            // Separate desktop banner (1280×160) when the admin uploaded one; otherwise the
+            // mobile banner (1200×220) is shown whole on desktop too, with blurred sides.
+            const mobileSrc = proxyImageUrl(premiumAdSettings.imageUrl || premiumAdSettings.desktopImageUrl)
+            const desktopSrc = premiumAdSettings.desktopImageUrl ? proxyImageUrl(premiumAdSettings.desktopImageUrl) : null
+            return (
+              <a href={premiumAdSettings.linkUrl || '#'} target="_blank" rel="noopener noreferrer" className="relative block w-full">
+                <picture>
+                  {desktopSrc && <source media="(min-width: 1024px)" srcSet={desktopSrc} />}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={mobileSrc} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-50 pointer-events-none" />
+                </picture>
+                <picture>
+                  {desktopSrc && <source media="(min-width: 1024px)" srcSet={desktopSrc} />}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={mobileSrc}
+                    alt={premiumAdSettings.title || 'Advertisement'}
+                    className={`relative block w-full h-auto max-h-[180px] sm:max-h-[200px] object-contain mx-auto ${desktopSrc ? 'lg:max-h-[200px]' : 'lg:max-h-[120px] [@media(min-width:1024px)_and_(min-height:880px)]:max-h-[160px]'}`}
+                  />
+                </picture>
+              </a>
+            )
+          })() : (
             <div className="flex items-center justify-center h-full border-y md:border border-white/10">
               <div className="text-center text-white/80">
                 <p className="text-lg md:text-2xl font-serif italic font-bold">🎯 {premiumAdSettings.title || t('premiumAdSpace')}</p>
@@ -1394,6 +1410,30 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
           </div>
         </>
       )}
+
+      {/* DESKTOP AD ROW — the ads that only had phone slots (business, banner, sticky) */}
+      {(() => {
+        const ads = []
+        if (businessAdSettings?.enabled && businessAdSettings.imageUrl) ads.push({ key: 'business', src: businessAdSettings.imageUrl, link: businessAdSettings.linkUrl, title: businessAdSettings.title })
+        if (articleAdSettings?.banner?.enabled && articleAdSettings.banner.imageUrl) ads.push({ key: 'banner', src: articleAdSettings.banner.imageUrl, link: articleAdSettings.banner.linkUrl, title: articleAdSettings.banner.title, wide: true })
+        if (articleAdSettings?.sticky?.enabled && articleAdSettings.sticky.imageUrl) ads.push({ key: 'sticky', src: articleAdSettings.sticky.imageUrl, link: articleAdSettings.sticky.linkUrl, title: articleAdSettings.sticky.title })
+        if (!ads.length) return null
+        return (
+          <section className="hidden lg:block w-full max-w-[1340px] mx-auto px-6 mb-10">
+            <div className="grid gap-5" style={{ gridTemplateColumns: ads.map((a) => (a.wide ? '2fr' : '1fr')).join(' ') }}>
+              {ads.map((a) => (
+                <a key={a.key} href={a.link || '#'} target="_blank" rel="noopener noreferrer" className="relative block h-[260px] rounded-2xl overflow-hidden bg-[#0f111a] shadow-sm group">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={proxyImageUrl(a.src)} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-50" />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={proxyImageUrl(a.src)} alt={a.title || 'Advertisement'} className="relative w-full h-full object-contain transition-transform duration-500 group-hover:scale-[1.02]" />
+                  <span className="absolute top-2 right-2 bg-black/60 text-white text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded">{t('advertisement') || 'Ad'}</span>
+                </a>
+              ))}
+            </div>
+          </section>
+        )
+      })()}
 
       {/* NATIONAL POLITICS + CRIME & JUSTICE — Side by Side (desktop) + LIVE TV */}
       <section className="mb-10 w-full lg:max-w-[1340px] lg:mx-auto px-0 lg:px-6">
