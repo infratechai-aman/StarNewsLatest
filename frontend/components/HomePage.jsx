@@ -204,7 +204,7 @@ const NewsBox = ({ item, onClick, language }) => {
           src={images[currentImageIndex] || '/placeholder-news.svg'}
           alt={title}
           fill
-          className="object-fill w-full h-full"
+          className="object-cover w-full h-full"
           onError={fallbackNewsImage}
           sizes="(max-width: 768px) 100vw, 33vw"
           unoptimized={true}
@@ -274,7 +274,7 @@ const NewsCard = ({ item, onClick, accentColor = 'red', language }) => {
           src={imgSrc}
           alt={title}
           fill
-          className="object-fill w-full h-full"
+          className="object-cover w-full h-full"
           onError={() => setImgSrc('/placeholder-news.svg')}
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 25vw"
           unoptimized={true}
@@ -322,11 +322,12 @@ const BusinessAdWidget = ({ settings, t, onClick }) => {
         <Badge className="absolute top-2 right-2 bg-white/30 text-white text-xs">{t('advertisement')}</Badge>
         {settings?.imageUrl ? (
           <div className="relative w-full h-full">
+            <Image src={proxyImageUrl(settings.imageUrl)} alt="" aria-hidden="true" fill className="object-cover scale-110 blur-xl opacity-50" sizes="300px" />
             <Image
               src={proxyImageUrl(settings.imageUrl)}
               alt="Business Ad"
               fill
-              className="object-cover"
+              className="object-contain"
               sizes="(max-width: 768px) 100vw, 300px"
             />
           </div>
@@ -408,11 +409,12 @@ const StickyAdWidget = ({ settings, t, onClick }) => {
       <CardContent className="p-0 min-h-[400px] relative bg-gray-100 flex items-center justify-center">
         {settings.sticky?.imageUrl ? (
           <div className="relative w-full h-full">
+            <Image src={proxyImageUrl(settings.sticky.imageUrl)} alt="" aria-hidden="true" fill className="object-cover scale-110 blur-xl opacity-50" sizes="300px" />
             <Image
-              src={settings.sticky.imageUrl}
+              src={proxyImageUrl(settings.sticky.imageUrl)}
               alt={settings.sticky.title || 'Advertisement'}
               fill
-              className="object-cover"
+              className="object-contain"
               sizes="(max-width: 768px) 100vw, 300px"
             />
           </div>
@@ -551,8 +553,10 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
       })
 
       // Featured news goes to top 6 boxes
-      const featured = articles.filter(a => a.featured)
-      const nonFeatured = articles.filter(a => !a.featured)
+      // Only the 5 newest featured stories are featured
+      const featured = articles.filter(a => a.featured).slice(0, 5)
+      const featuredIds = new Set(featured.map(a => a.id))
+      const nonFeatured = articles.filter(a => !featuredIds.has(a.id))
       const topNews = [...featured, ...nonFeatured].slice(0, 6)
       setMainNewsBoxes(topNews)
 
@@ -823,19 +827,19 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
 
       {/* PREMIUM AD BANNER - ABSOLUTE TOP */}
       {premiumAdSettings?.enabled && (
-        <div className="z-40 relative bg-gradient-to-r from-gray-900 via-red-900 to-gray-900 shadow-xl premium-ad-banner mt-3 md:mt-4 md:mb-8 mb-4 w-full h-[100px] sm:h-[130px] md:h-40 overflow-hidden rounded-none md:rounded-2xl md:mx-auto md:max-w-7xl flex flex-col justify-center">
+        <div className={`z-40 relative bg-gradient-to-r from-gray-900 via-red-900 to-gray-900 shadow-xl premium-ad-banner mt-3 md:mt-4 md:mb-8 mb-4 w-full overflow-hidden rounded-none md:rounded-2xl md:mx-auto md:max-w-7xl flex flex-col justify-center ${premiumAdSettings.imageUrl ? '' : 'h-[100px] sm:h-[130px] md:h-40'}`}>
           {premiumAdSettings.imageUrl ? (
-            <div className="relative h-full group w-full">
-              <a href={premiumAdSettings.linkUrl || '#'} target="_blank" rel="noopener noreferrer" className="absolute inset-0 block">
-                {/* Fixed-height strip: image always fills it, never stretches the page */}
-                <img
-                  src={premiumAdSettings.imageUrl}
-                  alt={premiumAdSettings.title || 'Advertisement'}
-                  className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-transform [transition-duration:2000ms]"
-                />
-                <div className="absolute inset-0 bg-gradient-to-r from-black/60 via-transparent to-black/60 pointer-events-none" />
-              </a>
-            </div>
+            <a href={premiumAdSettings.linkUrl || '#'} target="_blank" rel="noopener noreferrer" className="relative block w-full">
+              {/* Whole banner at its own proportions (nothing cut); blurred copy fills any side space */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={proxyImageUrl(premiumAdSettings.imageUrl)} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-50 pointer-events-none" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={proxyImageUrl(premiumAdSettings.imageUrl)}
+                alt={premiumAdSettings.title || 'Advertisement'}
+                className="relative block w-full h-auto max-h-[180px] sm:max-h-[240px] md:max-h-[300px] object-contain mx-auto"
+              />
+            </a>
           ) : (
             <div className="flex items-center justify-center h-full border-y md:border border-white/10">
               <div className="text-center text-white/80">
@@ -870,7 +874,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                   src={proxyImageUrl(resolveNewsImage(item))}
                   alt={getLocalizedText(item.title, language) || 'News Image'}
                   fill
-                  className="object-fill w-full h-full"
+                  className="object-cover w-full h-full"
                   onError={fallbackNewsImage}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-black/10"></div>
@@ -982,7 +986,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                         src={proxyImageUrl(item.thumbnailUrl || item.mainImage || item.images?.[0] || '/placeholder-news.svg')}
                         alt={title || 'Thumbnail'}
                         fill
-                        className="object-fill w-full h-full"
+                        className="object-cover w-full h-full"
                       />
                     </div>
                     <div className="flex-1 flex flex-col justify-between py-0.5">
@@ -1018,88 +1022,81 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
         {/* HERO ROW: Left big story + right sidebar */}
         <div className="grid grid-cols-12 gap-5">
 
-          {/* LEFT: Big hero */}
-          <div className="col-span-6 flex">
-            {/* Hero image */}
-            {cleanMainNews[0] && (
-              <div
-                onClick={() => handleNewsClick(cleanMainNews[0])}
-                className="relative w-full flex-shrink-0 overflow-hidden cursor-pointer group bg-gray-100 rounded-xl shadow-md"
-                style={{ minHeight: '460px' }}
-              >
-                <Image
-                  src={proxyImageUrl(resolveNewsImage(cleanMainNews[0]))}
-                  alt={getLocalizedText(cleanMainNews[0].title, language)}
-                  fill
-                  className="object-fill w-full h-full"
-                  priority
-                  onError={fallbackNewsImage}
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-transparent rounded-xl"></div>
-                <div className="absolute bottom-0 left-0 p-6 w-full">
-                  <div className="flex gap-2 mb-3">
-                    <Badge className="bg-red-600 text-white border-none text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-sm">{t('topStory') || 'Top Story'}</Badge>
-                    {cleanMainNews[0].category && (
-                      <Badge className="bg-white/20 backdrop-blur-sm text-white border-none text-[10px] font-bold uppercase px-3 py-1 rounded-sm">{getTranslatedCategory(cleanMainNews[0].category, t, language)}</Badge>
-                    )}
-                  </div>
-                  <h1 className="text-white text-3xl md:text-4xl lg:text-5xl font-black leading-[1.1] mb-3 group-hover:text-red-100 transition-colors drop-shadow-xl">
-                    {getLocalizedText(cleanMainNews[0].title, language)}
-                  </h1>
-                  <p className="text-gray-300 text-[13px] md:text-sm line-clamp-2 mb-4 leading-relaxed max-w-2xl">
-                    {getLocalizedText(cleanMainNews[0].content, language)?.substring(0, 180)}...
-                  </p>
-                  <button className="inline-flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white text-[12px] font-black px-5 py-2.5 rounded-full transition-colors shadow-lg">
-                    {t('readFullStory') || t('readMore') || 'Read Full Story'} <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-          
-          {/* MIDDLE: 3 stacked sub-articles */}
-          <div className="col-span-3 flex flex-col gap-4">
-            {cleanMainNews.slice(1, 4).map((item, idx) => (
+          {/* LEFT: 2 big featured stories side by side (the old single hero split in two).
+              Height follows the screen so the whole hero row is visible on any desktop. */}
+          <div className="col-span-6 grid grid-cols-2 gap-4" style={{ height: 'clamp(440px, calc(100vh - 300px), 600px)' }}>
+            {cleanMainNews.slice(0, 2).map((item, idx) => (
               <div
                 key={item.id}
                 onClick={() => handleNewsClick(item)}
-                className="flex flex-col flex-1 cursor-pointer group bg-white border border-gray-100 hover:border-red-200 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all duration-300 relative"
+                className="relative h-full overflow-hidden cursor-pointer group bg-gray-100 rounded-xl shadow-md"
               >
-                <div className="relative w-full aspect-[16/10] flex-shrink-0 overflow-hidden bg-gray-100">
+                <Image
+                  src={proxyImageUrl(resolveNewsImage(item))}
+                  alt={getLocalizedText(item.title, language)}
+                  fill
+                  sizes="(min-width: 1024px) 330px, 100vw"
+                  className="object-cover w-full h-full transition-transform duration-700 group-hover:scale-[1.03]"
+                  priority={idx === 0}
+                  onError={fallbackNewsImage}
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/35 to-transparent rounded-xl"></div>
+                <div className="absolute bottom-0 left-0 p-5 w-full">
+                  <div className="flex flex-wrap gap-2 mb-2.5">
+                    {idx === 0 && <Badge className="bg-red-600 text-white border-none text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-sm">{t('topStory') || 'Top Story'}</Badge>}
+                    {item.category && (
+                      <Badge className="bg-white/20 backdrop-blur-sm text-white border-none text-[10px] font-bold uppercase px-2.5 py-1 rounded-sm">{getTranslatedCategory(item.category, t, language)}</Badge>
+                    )}
+                  </div>
+                  <h2 className="text-white text-xl xl:text-2xl font-black leading-[1.2] mb-2 line-clamp-4 group-hover:text-red-100 transition-colors drop-shadow-xl">
+                    {getLocalizedText(item.title, language)}
+                  </h2>
+                  <SafeDate
+                    date={item.publishedAt || item.createdAt}
+                    format="short"
+                    showClock={true}
+                    clockClassName="w-3.5 h-3.5 text-red-400"
+                    className="flex items-center gap-1.5 text-[11px] font-semibold text-gray-300"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* MIDDLE: 3 stacked stories, same height as the left pair */}
+          <div className="col-span-3 flex flex-col gap-3" style={{ height: 'clamp(440px, calc(100vh - 300px), 600px)' }}>
+            {cleanMainNews.slice(2, 5).map((item) => (
+              <div
+                key={item.id}
+                onClick={() => handleNewsClick(item)}
+                className="flex flex-col flex-1 min-h-0 cursor-pointer group bg-white border border-gray-100 hover:border-red-200 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all duration-300"
+              >
+                <div className="relative w-full flex-1 min-h-0 overflow-hidden bg-gray-100">
                   <Image
                     src={proxyImageUrl(resolveNewsImage(item))}
                     alt={getLocalizedText(item.title, language)}
                     fill
-                    className="object-fill w-full h-full"
+                    sizes="(min-width: 1024px) 320px, 100vw"
+                    className="object-cover w-full h-full"
                     onError={fallbackNewsImage}
                   />
-                  <div className="absolute top-2.5 left-2.5 z-10">
-                    <span className="bg-red-600 text-white text-[9px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded shadow-md">
+                  <div className="absolute top-2 left-2 z-10">
+                    <span className="bg-red-600 text-white text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded shadow-md">
                       {getTranslatedCategory(item.category, t, language) || t('news') || 'News'}
                     </span>
                   </div>
                 </div>
-                <div className="flex-1 p-4 flex flex-col justify-between bg-white">
-                  <div>
-                    <h3 className="text-[15px] font-extrabold leading-[1.3] text-gray-900 group-hover:text-red-600 transition-colors line-clamp-2">
-                      {getLocalizedText(item.title, language)}
-                    </h3>
-                    <p className="text-xs text-gray-500 line-clamp-2 mt-1.5 leading-relaxed font-normal">
-                      {getLocalizedText(item.content, language)?.replace(/<[^>]*>/g, '').substring(0, 95)}...
-                    </p>
-                  </div>
-                  <div className="mt-3 pt-2.5 border-t border-gray-100 flex items-center justify-between text-[11px] font-semibold text-gray-400">
-                    <SafeDate
-                      date={item.publishedAt || item.createdAt}
-                      format="short"
-                      showClock={true}
-                      clockClassName="w-3.5 h-3.5 text-red-500"
-                      className="flex items-center gap-1.5"
-                    />
-                    <span className="text-[10px] uppercase font-bold text-gray-400 bg-gray-50 px-2 py-0.5 rounded border border-gray-100">
-                      2 min read
-                    </span>
-                  </div>
+                <div className="px-3.5 py-2.5 bg-white shrink-0">
+                  <h3 className="text-[14px] font-extrabold leading-[1.3] text-gray-900 group-hover:text-red-600 transition-colors line-clamp-2">
+                    {getLocalizedText(item.title, language)}
+                  </h3>
+                  <SafeDate
+                    date={item.publishedAt || item.createdAt}
+                    format="short"
+                    showClock={true}
+                    clockClassName="w-3 h-3 text-red-500"
+                    className="mt-1 flex items-center gap-1.5 text-[10.5px] font-semibold text-gray-400"
+                  />
                 </div>
               </div>
             ))}
@@ -1204,7 +1201,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                       src={proxyImageUrl(resolveNewsImage(item))}
                       alt={getLocalizedText(item.title, language)}
                       fill
-                      className="object-fill w-full h-full"
+                      className="object-cover w-full h-full"
                       onError={fallbackNewsImage}
                     />
                   </div>
@@ -1239,7 +1236,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               </div>
             </div>
             <div className="space-y-4">
-              {cleanMainNews.slice(4, 8).map((item, idx) => (
+              {[...cleanMainNews.slice(5), ...cleanLatestNews.filter((n) => !cleanMainNews.slice(0, 5).some((m) => m.id === n.id))].filter((n, i, a) => a.findIndex((x) => x.id === n.id) === i).slice(0, 4).map((item, idx) => (
                 <div key={item.id} onClick={() => handleNewsClick(item)} className="flex gap-3 cursor-pointer group border-b border-gray-100 pb-3.5 last:border-b-0 last:pb-0">
                   <span className="text-[28px] font-black text-gray-200 group-hover:text-red-600 transition-colors shrink-0 leading-none w-8">0{idx + 1}</span>
                   <div className="min-w-0">
@@ -1339,7 +1336,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                           src={proxyImageUrl(resolveNewsImage(item))}
                           alt={getLocalizedText(item.title, language)}
                           fill
-                          className="object-fill w-full h-full"
+                          className="object-cover w-full h-full"
                           onError={fallbackNewsImage}
                         />
                         <span className={`absolute top-2.5 left-2.5 ${labelColors[idx]} text-white text-[9px] font-black px-2.5 py-1 uppercase tracking-wider rounded shadow-md`}>
@@ -1365,8 +1362,9 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
           <div className="lg:hidden px-4 mb-10 space-y-4">
             {articleAdSettings?.banner?.enabled && articleAdSettings.banner.imageUrl && (
               <Card className="overflow-hidden border border-gray-100 shadow-md rounded-2xl cursor-pointer" onClick={() => articleAdSettings.banner.linkUrl && window.open(articleAdSettings.banner.linkUrl, '_blank')}>
-                <CardContent className="p-0 aspect-[21/9] relative">
-                  <Image src={proxyImageUrl(articleAdSettings.banner.imageUrl)} alt="Banner Ad" fill className="object-cover" />
+                <CardContent className="p-0 relative bg-[#0f111a]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={proxyImageUrl(articleAdSettings.banner.imageUrl)} alt="Banner Ad" className="block w-full h-auto max-h-[70vh] object-contain mx-auto" />
                   <Badge className="absolute top-2 right-2 bg-black/50 text-white text-[8px] px-1.5 py-0.5">{t('advertisement') || 'Advertisement'}</Badge>
                 </CardContent>
               </Card>
@@ -1393,7 +1391,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               {cleanPoliticsNews[0] && (
                 <div onClick={() => handleNewsClick(cleanPoliticsNews[0])} className="cursor-pointer group mb-3">
                   <div className="relative aspect-video overflow-hidden bg-gray-100 mb-2 rounded-lg">
-                    <Image src={proxyImageUrl(resolveNewsImage(cleanPoliticsNews[0]))} alt="Politics" fill className="object-fill w-full h-full" onError={fallbackNewsImage} />
+                    <Image src={proxyImageUrl(resolveNewsImage(cleanPoliticsNews[0]))} alt="Politics" fill className="object-cover w-full h-full" onError={fallbackNewsImage} />
                     <Badge className="absolute top-2 left-2 bg-red-600 text-white border-none text-[9px] font-black uppercase px-2 py-0.5 tracking-wider rounded-sm">{t('politics') || 'Politics'}</Badge>
                   </div>
                   <h3 className="font-bold text-[14px] leading-tight group-hover:text-red-600 transition-colors mb-1">{getLocalizedText(cleanPoliticsNews[0].title, language)}</h3>
@@ -1404,7 +1402,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                 {cleanPoliticsNews.slice(1, 3).map((item, idx) => (
                   <div key={item.id} onClick={() => handleNewsClick(item)} className={`flex gap-3 cursor-pointer group py-3 ${idx < 1 ? 'border-b border-gray-100' : ''}`}>
                     <div className="relative w-24 h-16 flex-shrink-0 overflow-hidden bg-gray-100 rounded-md">
-                      <Image src={proxyImageUrl(resolveNewsImage(item))} alt={getLocalizedText(item.title, language)} fill className="object-fill w-full h-full" onError={fallbackNewsImage} />
+                      <Image src={proxyImageUrl(resolveNewsImage(item))} alt={getLocalizedText(item.title, language)} fill className="object-cover w-full h-full" onError={fallbackNewsImage} />
                     </div>
                     <div className="min-w-0">
                       <h4 className="text-[12px] font-bold text-gray-900 leading-[1.4] line-clamp-2 group-hover:text-red-600 transition-colors">{getLocalizedText(item.title, language)}</h4>
@@ -1426,7 +1424,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               {cleanCrimeNews[0] && (
                 <div onClick={() => handleNewsClick(cleanCrimeNews[0])} className="cursor-pointer group mb-3">
                   <div className="relative aspect-video overflow-hidden bg-gray-100 mb-2 rounded-lg">
-                    <Image src={proxyImageUrl(resolveNewsImage(cleanCrimeNews[0]))} alt="Crime" fill className="object-fill w-full h-full" onError={fallbackNewsImage} />
+                    <Image src={proxyImageUrl(resolveNewsImage(cleanCrimeNews[0]))} alt="Crime" fill className="object-cover w-full h-full" onError={fallbackNewsImage} />
                     <Badge className="absolute top-2 left-2 bg-gray-900 text-white border-none text-[9px] font-black uppercase px-2 py-0.5 tracking-wider rounded-sm">{t('crime') || 'Crime'}</Badge>
                   </div>
                   <h3 className="font-bold text-[14px] leading-tight group-hover:text-red-600 transition-colors mb-1">{getLocalizedText(cleanCrimeNews[0].title, language)}</h3>
@@ -1437,7 +1435,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                 {cleanCrimeNews.slice(1, 3).map((item, idx) => (
                   <div key={item.id} onClick={() => handleNewsClick(item)} className={`flex gap-3 cursor-pointer group py-3 ${idx < 1 ? 'border-b border-gray-100' : ''}`}>
                     <div className="relative w-24 h-16 flex-shrink-0 overflow-hidden bg-gray-100 rounded-md">
-                      <Image src={proxyImageUrl(resolveNewsImage(item))} alt={getLocalizedText(item.title, language)} fill className="object-fill w-full h-full" onError={fallbackNewsImage} />
+                      <Image src={proxyImageUrl(resolveNewsImage(item))} alt={getLocalizedText(item.title, language)} fill className="object-cover w-full h-full" onError={fallbackNewsImage} />
                     </div>
                     <div className="min-w-0">
                       <h4 className="text-[12px] font-bold text-gray-900 leading-[1.4] line-clamp-2 group-hover:text-red-600 transition-colors">{getLocalizedText(item.title, language)}</h4>
