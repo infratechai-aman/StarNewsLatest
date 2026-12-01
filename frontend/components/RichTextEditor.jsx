@@ -29,8 +29,15 @@ export function toEditorHtml(value) {
   return s.split(/\n{2,}/).map((p) => `<p>${esc(p.trim()).replace(/\n/g, '<br>')}</p>`).join('')
 }
 
+// One solid, non-editable block (no caption text): typing/Enter inside an editable
+// figure made the browser split it into two copies (video shown twice).
 export const youtubeBlock = (id) =>
-  `<figure class="yt-embed" title="youtube:${id}"><img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="YouTube video"><figcaption>▶ YouTube video</figcaption></figure><p><br></p>`
+  `<figure class="yt-embed" title="youtube:${id}" contenteditable="false"><img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="YouTube video"></figure><p><br></p>`
+
+// Old/edited content: drop the caption text and make video blocks solid again.
+const lockVideoBlocks = (html) => String(html || '')
+  .replace(/<figcaption>\s*▶?\s*YouTube video\s*<\/figcaption>/gi, '')
+  .replace(/<figure class="yt-embed"(?![^>]*contenteditable)/g, '<figure class="yt-embed" contenteditable="false"')
 
 export default function RichTextEditor({ value, onChange, placeholder = 'Write your article…', minHeight = 320 }) {
   const ref = useRef(null)
@@ -76,7 +83,7 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
   useEffect(() => {
     // Ignore our own edits coming back through the parent (that reset the caret).
     if (!ref.current || (value || '') === lastHtml.current) return
-    const html = toEditorHtml(value)
+    const html = lockVideoBlocks(toEditorHtml(value))
     ref.current.innerHTML = html
     lastHtml.current = value || ''
   }, [value])

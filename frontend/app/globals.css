@@ -1141,3 +1141,6 @@ img.img-fade.img-loaded { opacity: 1; }
 /* The drop cap rule above skips the editor (.rte-surface): a ::first-letter in
    contentEditable scrambles the caret for Devanagari text. */
 
+/* Editor: video block is one solid tile with a play icon (no caption text) */
+.rte-surface figure.yt-embed { user-select: none; cursor: default; }
+.rte-surface figure.yt-embed::after { content: '▶'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 2.25rem; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.6); pointer-events: none; }

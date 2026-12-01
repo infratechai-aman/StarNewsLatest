@@ -62,10 +62,18 @@ function sanitizeHtml(html) {
       .replace(/\s(on[a-z]+|formaction|srcdoc)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
       .replace(/(href|src)\s*=\s*(["']?)\s*(javascript|vbscript|data:(?!image\/))[^"'\s>]*/gi, '$1=$2#');
   }
-  const clean = DOMPurify.sanitize(formatArticleHtml(html), SANITIZE_CONFIG);
+  const clean = DOMPurify.sanitize(formatArticleHtml(html), SANITIZE_CONFIG)
+    // Editor caption text never shows to readers
+    .replace(/<figcaption>\s*▶?\s*YouTube video\s*<\/figcaption>/gi, '')
+    .replace(/<p>\s*▶?\s*YouTube video\s*<\/p>/gi, '');
   // Editor YouTube blocks become a player (the id is validated, the iframe is ours).
-  return clean.replace(/<figure[^>]*class="yt-embed"[^>]*title="youtube:([A-Za-z0-9_-]{11})"[^>]*>[\s\S]*?<\/figure>/g,
-    (_, id) => `<div class="yt-embed-player"><iframe src="https://www.youtube-nocookie.com/embed/${id}?rel=0&playsinline=1" title="YouTube video" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>`);
+  return dedupeVideos(clean.replace(/<figure[^>]*class="yt-embed"[^>]*title="youtube:([A-Za-z0-9_-]{11})"[^>]*>[\s\S]*?<\/figure>/g,
+    (_, id) => `<div class="yt-embed-player"><iframe src="https://www.youtube-nocookie.com/embed/${id}?rel=0&playsinline=1" title="YouTube video" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>`));
+}
+
+// Same video twice in a row (split block, or pasted twice) is shown once.
+function dedupeVideos(html) {
+  return html.replace(/(<div class="yt-embed-player"><iframe src="https:\/\/www\.youtube-nocookie\.com\/embed\/([A-Za-z0-9_-]{11})[^"]*"[^>]*><\/iframe><\/div>)((?:\s|<p>(?:\s|<br\s*\/?>|&nbsp;)*<\/p>|<figure[^>]*>\s*<\/figure>)*)<div class="yt-embed-player"><iframe src="https:\/\/www\.youtube-nocookie\.com\/embed\/\2[^"]*"[^>]*><\/iframe><\/div>/g, '$1$3')
 }
 
 // Share buttons: links point at /news/<id>, which serves preview tags (headline + photo).
