@@ -70,6 +70,8 @@ export const test = base.extend({
   page: async ({ page }, use) => {
     const errors = []
     page.on('pageerror', e => errors.push(e.message))
+    // The site now defaults to Hindi; these tests check English labels unless a test switches language.
+    await page.addInitScript(() => { try { if (!localStorage.getItem('starNewsLanguage')) localStorage.setItem('starNewsLanguage', 'en') } catch {} })
     await page.route('**/api/**', async (route) => {
       const req = route.request()
       if (req.url().includes('/api/image-proxy')) return route.continue()
