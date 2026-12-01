@@ -1116,7 +1116,7 @@ img.img-fade.img-loaded { opacity: 1; }
 .article-prose-content ul { list-style: disc; }
 .article-prose-content ol { list-style: decimal; }
 .article-prose-content li + li { margin-top: 0.4em; }
-.article-prose-content > p:first-child::first-letter {
+.article-prose-content:not(.rte-surface) > p:first-child::first-letter {
   float: left;
   font-size: 3.1em;
   line-height: 0.9;
@@ -1142,3 +1142,6 @@ img.img-fade.img-loaded { opacity: 1; }
 .article-prose-content font[size="4"] { font-size: 1.2em; }
 .article-prose-content font[size="5"] { font-size: 1.5em; }
 .article-prose-content font[size="6"] { font-size: 2em; }
+/* The drop cap rule above skips the editor (.rte-surface): a ::first-letter in
+   contentEditable scrambles the caret for Devanagari text. */
+
