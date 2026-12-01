@@ -27,7 +27,7 @@ export async function GET(request) {
         if (cached) {
             // Return cached data (saves Firebase reads!)
             const response = NextResponse.json(cached);
-            response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=60');
+            response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=60');
             return response;
         }
 
@@ -174,7 +174,7 @@ export async function GET(request) {
         // Add Cache-Control headers for Edge Caching
         // s-maxage=60: Cache on Vercel Edge Network for 60 seconds
         // stale-while-revalidate=30: Serve stale content for up to 30s while revalidating
-        response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=60')
+        response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=60')
 
         return response
 
