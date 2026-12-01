@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import {
   Bold, Italic, Underline, Strikethrough, List, ListOrdered, AlignLeft, AlignCenter,
-  AlignRight, Link2, Image as ImageIcon, Youtube, Undo2, Redo2, Eraser, Quote, Loader2, Highlighter, Type,
+  AlignRight, Link2, Image as ImageIcon, Youtube, Undo2, Redo2, Eraser, Quote, Loader2, Highlighter, Type, Maximize2, Minimize2,
 } from 'lucide-react'
 import { uploadImageFile } from '@/lib/uploadImage'
 import { extractYouTubeId } from '@/lib/youtube'
@@ -39,6 +39,37 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
   const [uploading, setUploading] = useState(false)
   const [menu, setMenu] = useState(null) // 'size' | 'color' | 'hilite'
   const [error, setError] = useState('')
+  const wrapRef = useRef(null)
+  const [full, setFull] = useState(false)
+  const [canFull, setCanFull] = useState(false)
+
+  // Full screen writing mode (browser full screen; Esc or the button exits).
+  useEffect(() => {
+    setCanFull(!!document.fullscreenEnabled)
+    const onChange = () => setFull(document.fullscreenElement === wrapRef.current)
+    document.addEventListener('fullscreenchange', onChange)
+    return () => document.removeEventListener('fullscreenchange', onChange)
+  }, [])
+  // Esc in full screen only leaves full screen; it must not reach the article popup
+  // (which closes on Esc and would throw away the draft).
+  useEffect(() => {
+    if (!full) return
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      e.preventDefault()
+      document.exitFullscreen?.().catch(() => {})
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [full])
+  const toggleFull = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await wrapRef.current?.requestFullscreen()
+      setTimeout(() => ref.current?.focus(), 50)
+    } catch { /* not allowed on this device */ }
+  }
   const lastHtml = useRef('')
 
   // Load external value (new article / edit existing) without fighting the caret.
@@ -147,7 +178,7 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
   const Sep = () => <span className="w-px h-5 bg-gray-300 mx-1" />
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white overflow-hidden focus-within:ring-2 focus-within:ring-red-500/20 focus-within:border-red-400">
+    <div ref={wrapRef} className={`bg-white overflow-hidden ${full ? 'flex flex-col h-screen w-screen' : 'rounded-xl border border-gray-200 focus-within:ring-2 focus-within:ring-red-500/20 focus-within:border-red-400'}`}>
       {/* Toolbar */}
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-0.5 px-2 py-1.5 bg-gray-50 border-b border-gray-200">
         <Btn title="Undo" onClick={() => exec('undo')}><Undo2 className="w-4 h-4" /></Btn>
@@ -208,6 +239,15 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
           {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImageIcon className="w-4 h-4" />}
         </Btn>
         <Btn title="Insert YouTube video" onClick={() => { saveSelection(); addYoutube() }}><Youtube className="w-4 h-4 text-red-600" /></Btn>
+        {canFull && (
+          <>
+            <span className="flex-1" />
+            <Btn title={full ? 'Exit full screen (Esc)' : 'Full screen'} onClick={() => { saveSelection(); toggleFull() }}>
+              {full ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              <span className="ml-1 text-[12px] font-semibold hidden sm:inline">{full ? 'Exit' : 'Full screen'}</span>
+            </Btn>
+          </>
+        )}
         <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={onPickImages} />
       </div>
 
@@ -224,8 +264,8 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
         onBlur={() => { saveSelection(); emit() }}
         onKeyUp={saveSelection}
         onMouseUp={saveSelection}
-        className="rte-surface article-prose-content px-4 sm:px-6 py-4 outline-none text-gray-800 leading-relaxed"
-        style={{ minHeight }}
+        className={`rte-surface article-prose-content px-4 sm:px-6 py-4 outline-none text-gray-800 leading-relaxed ${full ? 'flex-1 overflow-y-auto w-full max-w-3xl mx-auto py-8' : ''}`}
+        style={full ? undefined : { minHeight }}
       />
     </div>
   )
