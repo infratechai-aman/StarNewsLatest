@@ -1,5 +1,6 @@
 import './globals.css'
 import { Toaster } from '@/components/ui/toaster'
+import InteractionGuard from '@/components/InteractionGuard'
 
 export const metadata = {
   title: 'StarNews India - Breaking News 24x7',
@@ -32,6 +33,7 @@ export default function RootLayout({ children }) {
         <link rel="dns-prefetch" href="https://firebasestorage.googleapis.com" />
       </head>
       <body className="font-sans antialiased overflow-x-hidden supports-[overflow:clip]:overflow-x-clip max-w-full min-h-screen" suppressHydrationWarning>
+        <InteractionGuard />
         {children}
         <Toaster />
       </body>
