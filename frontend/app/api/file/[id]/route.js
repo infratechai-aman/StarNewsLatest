@@ -53,7 +53,11 @@ export async function GET(request, { params }) {
 
         const headers = new Headers();
         headers.set('Content-Type', fileData.mimeType || 'application/octet-stream');
-        headers.set('Content-Disposition', `inline; filename="${fileData.filename}"`);
+        // Header values must be ASCII: Hindi/Marathi file names used to crash this route (500).
+        // ASCII fallback + RFC 5987 UTF-8 name keeps the original name for downloads.
+        const original = String(fileData.filename || 'file');
+        const asciiName = original.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '') || 'file';
+        headers.set('Content-Disposition', `inline; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(original)}`);
         headers.set('Content-Length', String(buffer.length));
         headers.set('Cache-Control', 'public, max-age=31536000, immutable');
 
