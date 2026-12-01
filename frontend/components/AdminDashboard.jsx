@@ -1,5 +1,6 @@
 'use client'
 
+import RichTextEditor from '@/components/RichTextEditor'
 import { useState, useEffect, useRef } from 'react'
 import AdminShortsPanel from './AdminShortsPanel';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -6457,13 +6458,12 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
 
             <div className="space-y-3">
               <Label className="text-sm font-bold text-gray-700">Full Content *</Label>
-              <Textarea 
-                value={newsForm.content} 
-                onChange={(e) => setNewsForm({ ...newsForm, content: e.target.value })} 
-                placeholder="Write your article content here..." 
-                rows={8} 
-                className="bg-gray-50/50 rounded-xl border-gray-200 resize-none focus:ring-blue-500 text-base leading-relaxed" 
+              <RichTextEditor
+                value={newsForm.content}
+                onChange={(html) => setNewsForm((f) => ({ ...f, content: html }))}
+                placeholder="Write your article here… use the toolbar for size, colour, images and YouTube"
               />
+              <p className="text-[11px] text-gray-400">Readers see the article exactly as it looks here.</p>
             </div>
 
             <div className="space-y-3">

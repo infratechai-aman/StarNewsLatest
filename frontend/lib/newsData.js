@@ -40,6 +40,21 @@ export const getLocalizedText = (obj, lang = 'hi') => {
     return decodeHTMLEntities(result);
 };
 
+// Article body in the requested language WITH its HTML (bold, colours, images,
+// paragraphs). getLocalizedText strips tags and is meant for titles/cards only.
+export const getLocalizedHtml = (obj, lang = 'hi') => {
+    if (!obj) return '';
+    let result = '';
+    if (typeof obj === 'object') result = obj[lang] || obj.hi || obj.mr || obj.en || '';
+    else if (typeof obj === 'string') result = obj;
+    if (typeof result !== 'string') return '';
+    return result
+        .replace(/<!\[CDATA\[/gi, '')
+        .replace(/\]\]>/gi, '')
+        .split('Source link')[0]
+        .trim();
+};
+
 import { translations } from '@/lib/translations';
 
 const CATEGORY_MAP = {

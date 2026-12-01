@@ -1124,3 +1124,21 @@ img.img-fade.img-loaded { opacity: 1; }
   color: #E53935;
   margin: 0.08em 0.12em 0 0;
 }
+
+/* ── Article editor + article page: same look (Blogger-style) ── */
+.rte-surface:empty::before { content: attr(data-placeholder); color: #9ca3af; pointer-events: none; }
+.rte-surface:focus { outline: none; }
+.article-prose-content figure { margin: 1.25rem 0; }
+.article-prose-content figure.article-img img,
+.article-prose-content > img,
+.article-prose-content p img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 0.75rem; }
+.article-prose-content figure.yt-embed { position: relative; max-width: 640px; margin: 1.25rem auto; border-radius: 0.75rem; overflow: hidden; background: #000; }
+.article-prose-content figure.yt-embed img { width: 100%; aspect-ratio: 16/9; object-fit: cover; opacity: .85; }
+.article-prose-content figure.yt-embed figcaption { position: absolute; inset: auto 0 0 0; padding: .5rem .75rem; color: #fff; font-weight: 700; font-size: .85rem; background: linear-gradient(transparent, rgba(0,0,0,.75)); }
+.article-prose-content .yt-embed-player { position: relative; width: 100%; aspect-ratio: 16/9; margin: 1.25rem 0; border-radius: 0.75rem; overflow: hidden; background: #000; }
+.article-prose-content .yt-embed-player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.article-prose-content mark { padding: 0 .15em; border-radius: .2em; }
+.article-prose-content font[size="2"] { font-size: .875em; }
+.article-prose-content font[size="4"] { font-size: 1.2em; }
+.article-prose-content font[size="5"] { font-size: 1.5em; }
+.article-prose-content font[size="6"] { font-size: 2em; }

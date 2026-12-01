@@ -1,0 +1,232 @@
+'use client'
+
+// Blogger-style article editor: what you see here is exactly what readers see.
+// Stores plain HTML (p, h2/h3, b/i/u/s, span styles for size/colour/highlight,
+// lists, links, images, and YouTube blocks as <figure class="yt-embed">).
+// No extra library: contentEditable + the browser's built-in formatting commands.
+
+import { useEffect, useRef, useState, useCallback } from 'react'
+import {
+  Bold, Italic, Underline, Strikethrough, List, ListOrdered, AlignLeft, AlignCenter,
+  AlignRight, Link2, Image as ImageIcon, Youtube, Undo2, Redo2, Eraser, Quote, Loader2, Highlighter, Type,
+} from 'lucide-react'
+import { uploadImageFile } from '@/lib/uploadImage'
+import { extractYouTubeId } from '@/lib/youtube'
+
+const SIZES = [
+  { label: 'Small', v: '2' }, { label: 'Normal', v: '3' }, { label: 'Large', v: '4' },
+  { label: 'Larger', v: '5' }, { label: 'Huge', v: '6' },
+]
+const COLORS = ['#111827', '#dc2626', '#b91c1c', '#ea580c', '#ca8a04', '#16a34a', '#2563eb', '#7c3aed', '#db2777', '#6b7280']
+const HIGHLIGHTS = ['#fef08a', '#bbf7d0', '#bfdbfe', '#fecaca', '#e9d5ff', 'transparent']
+
+// Old plain-text articles: turn blank-line separated text into paragraphs once.
+export function toEditorHtml(value) {
+  const s = typeof value === 'string' ? value : ''
+  if (!s.trim()) return ''
+  if (/<(p|div|h[1-6]|ul|ol|br|figure|img|span|b|strong|i|em|u)\b/i.test(s)) return s
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  return s.split(/\n{2,}/).map((p) => `<p>${esc(p.trim()).replace(/\n/g, '<br>')}</p>`).join('')
+}
+
+export const youtubeBlock = (id) =>
+  `<figure class="yt-embed" title="youtube:${id}"><img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="YouTube video"><figcaption>▶ YouTube video</figcaption></figure><p><br></p>`
+
+export default function RichTextEditor({ value, onChange, placeholder = 'Write your article…', minHeight = 320 }) {
+  const ref = useRef(null)
+  const fileRef = useRef(null)
+  const savedRange = useRef(null)
+  const [uploading, setUploading] = useState(false)
+  const [menu, setMenu] = useState(null) // 'size' | 'color' | 'hilite'
+  const [error, setError] = useState('')
+  const lastHtml = useRef('')
+
+  // Load external value (new article / edit existing) without fighting the caret.
+  useEffect(() => {
+    // Ignore our own edits coming back through the parent (that reset the caret).
+    if (!ref.current || (value || '') === lastHtml.current) return
+    const html = toEditorHtml(value)
+    ref.current.innerHTML = html
+    lastHtml.current = value || ''
+  }, [value])
+
+  // Remember the selection whenever it changes inside the editor (mouse, keyboard,
+  // touch handles on phones), so toolbar buttons apply to what the user selected.
+  useEffect(() => {
+    const onSel = () => {
+      const sel = window.getSelection()
+      if (sel && sel.rangeCount && ref.current?.contains(sel.anchorNode)) savedRange.current = sel.getRangeAt(0).cloneRange()
+    }
+    document.addEventListener('selectionchange', onSel)
+    return () => document.removeEventListener('selectionchange', onSel)
+  }, [])
+
+  // New text always goes into a real paragraph (Enter makes <p>, not <div>).
+  const ensureParagraph = () => {
+    try { document.execCommand('defaultParagraphSeparator', false, 'p') } catch {}
+    const el = ref.current
+    if (el && !el.innerHTML.trim()) {
+      el.innerHTML = '<p><br></p>'
+      const r = document.createRange(); r.setStart(el.firstChild, 0); r.collapse(true)
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r)
+    }
+  }
+
+  const emit = useCallback(() => {
+    const html = ref.current?.innerHTML || ''
+    const clean = html === '<br>' || html === '<p><br></p>' ? '' : html
+    lastHtml.current = clean
+    onChange?.(clean)
+  }, [onChange])
+
+  const saveSelection = () => {
+    const sel = window.getSelection()
+    if (sel && sel.rangeCount && ref.current?.contains(sel.anchorNode)) savedRange.current = sel.getRangeAt(0).cloneRange()
+  }
+  const restoreSelection = () => {
+    ref.current?.focus()
+    const sel = window.getSelection()
+    if (savedRange.current && sel) { sel.removeAllRanges(); sel.addRange(savedRange.current) }
+  }
+
+  const exec = (cmd, arg = null) => {
+    restoreSelection()
+    try { document.execCommand('styleWithCSS', false, true) } catch {}
+    document.execCommand(cmd, false, arg)
+    setMenu(null)
+    saveSelection()
+    emit()
+  }
+
+  const insertHtml = (html) => {
+    restoreSelection()
+    document.execCommand('insertHTML', false, html)
+    saveSelection()
+    emit()
+  }
+
+  const onPickImages = async (e) => {
+    const files = Array.from(e.target.files || [])
+    e.target.value = ''
+    if (!files.length) return
+    setUploading(true); setError('')
+    try {
+      for (const f of files) {
+        const url = await uploadImageFile(f)
+        insertHtml(`<figure class="article-img"><img src="${url}" alt=""></figure><p><br></p>`)
+      }
+    } catch (err) {
+      setError(err.message || 'Image upload failed')
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const addYoutube = () => {
+    const url = window.prompt('Paste YouTube video link')
+    if (!url) return
+    const id = extractYouTubeId(url)
+    if (!id) { setError('That does not look like a YouTube link'); return }
+    setError('')
+    insertHtml(youtubeBlock(id))
+  }
+
+  const addLink = () => {
+    const url = window.prompt('Link address (https://…)')
+    if (!url || !/^https?:\/\//i.test(url.trim())) return
+    exec('createLink', url.trim())
+  }
+
+  const Btn = ({ onClick, title, active, children }) => (
+    <button type="button" title={title} aria-label={title}
+      onMouseDown={(e) => e.preventDefault()} onClick={onClick}
+      className={`h-8 min-w-8 px-1.5 inline-flex items-center justify-center rounded-md text-gray-700 hover:bg-gray-200/70 active:scale-95 transition ${active ? 'bg-gray-200' : ''}`}>
+      {children}
+    </button>
+  )
+  const Sep = () => <span className="w-px h-5 bg-gray-300 mx-1" />
+
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white overflow-hidden focus-within:ring-2 focus-within:ring-red-500/20 focus-within:border-red-400">
+      {/* Toolbar */}
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-0.5 px-2 py-1.5 bg-gray-50 border-b border-gray-200">
+        <Btn title="Undo" onClick={() => exec('undo')}><Undo2 className="w-4 h-4" /></Btn>
+        <Btn title="Redo" onClick={() => exec('redo')}><Redo2 className="w-4 h-4" /></Btn>
+        <Sep />
+        <select title="Paragraph style" onMouseDown={saveSelection} onChange={(e) => { exec('formatBlock', e.target.value); e.target.value = '' }} defaultValue=""
+          className="h-8 rounded-md bg-transparent text-[13px] font-medium text-gray-700 px-1 hover:bg-gray-200/70 cursor-pointer">
+          <option value="" disabled>Paragraph</option>
+          <option value="<p>">Normal text</option>
+          <option value="<h2>">Heading</option>
+          <option value="<h3>">Subheading</option>
+        </select>
+        <div className="relative">
+          <Btn title="Text size" onClick={() => { saveSelection(); setMenu(menu === 'size' ? null : 'size') }}><Type className="w-4 h-4" /><span className="text-[10px] ml-0.5">▾</span></Btn>
+          {menu === 'size' && (
+            <div className="absolute left-0 top-9 z-20 bg-white border border-gray-200 rounded-lg shadow-lg py-1 w-32">
+              {SIZES.map((s) => (
+                <button key={s.v} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => exec('fontSize', s.v)}
+                  className="block w-full text-left px-3 py-1.5 hover:bg-gray-100" style={{ fontSize: ['', '', 12, 15, 18, 22, 28][s.v] }}>{s.label}</button>
+              ))}
+            </div>
+          )}
+        </div>
+        <Sep />
+        <Btn title="Bold" onClick={() => exec('bold')}><Bold className="w-4 h-4" /></Btn>
+        <Btn title="Italic" onClick={() => exec('italic')}><Italic className="w-4 h-4" /></Btn>
+        <Btn title="Underline" onClick={() => exec('underline')}><Underline className="w-4 h-4" /></Btn>
+        <Btn title="Strikethrough" onClick={() => exec('strikeThrough')}><Strikethrough className="w-4 h-4" /></Btn>
+        <div className="relative">
+          <Btn title="Text colour" onClick={() => { saveSelection(); setMenu(menu === 'color' ? null : 'color') }}>
+            <span className="font-bold text-[15px] leading-none border-b-[3px] border-red-600 px-0.5">A</span>
+          </Btn>
+          {menu === 'color' && (
+            <div className="absolute left-0 top-9 z-20 bg-white border border-gray-200 rounded-lg shadow-lg p-2 grid grid-cols-5 gap-1.5 w-[150px]">
+              {COLORS.map((c) => <button key={c} type="button" title={c} onMouseDown={(e) => e.preventDefault()} onClick={() => exec('foreColor', c)} className="w-6 h-6 rounded-full ring-1 ring-black/10" style={{ background: c }} />)}
+            </div>
+          )}
+        </div>
+        <div className="relative">
+          <Btn title="Highlight" onClick={() => { saveSelection(); setMenu(menu === 'hilite' ? null : 'hilite') }}><Highlighter className="w-4 h-4" /></Btn>
+          {menu === 'hilite' && (
+            <div className="absolute left-0 top-9 z-20 bg-white border border-gray-200 rounded-lg shadow-lg p-2 grid grid-cols-6 gap-1.5 w-[180px]">
+              {HIGHLIGHTS.map((c) => <button key={c} type="button" title={c === 'transparent' ? 'No highlight' : c} onMouseDown={(e) => e.preventDefault()} onClick={() => exec('hiliteColor', c)} className={`w-6 h-6 rounded ring-1 ring-black/10 ${c === 'transparent' ? 'bg-[linear-gradient(135deg,#fff_45%,#ef4444_45%,#ef4444_55%,#fff_55%)]' : ''}`} style={c !== 'transparent' ? { background: c } : undefined} />)}
+            </div>
+          )}
+        </div>
+        <Btn title="Clear formatting" onClick={() => exec('removeFormat')}><Eraser className="w-4 h-4" /></Btn>
+        <Sep />
+        <Btn title="Align left" onClick={() => exec('justifyLeft')}><AlignLeft className="w-4 h-4" /></Btn>
+        <Btn title="Align centre" onClick={() => exec('justifyCenter')}><AlignCenter className="w-4 h-4" /></Btn>
+        <Btn title="Align right" onClick={() => exec('justifyRight')}><AlignRight className="w-4 h-4" /></Btn>
+        <Btn title="Bulleted list" onClick={() => exec('insertUnorderedList')}><List className="w-4 h-4" /></Btn>
+        <Btn title="Numbered list" onClick={() => exec('insertOrderedList')}><ListOrdered className="w-4 h-4" /></Btn>
+        <Btn title="Quote" onClick={() => exec('formatBlock', '<blockquote>')}><Quote className="w-4 h-4" /></Btn>
+        <Sep />
+        <Btn title="Link" onClick={() => { saveSelection(); addLink() }}><Link2 className="w-4 h-4" /></Btn>
+        <Btn title="Insert image" onClick={() => { saveSelection(); fileRef.current?.click() }}>
+          {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImageIcon className="w-4 h-4" />}
+        </Btn>
+        <Btn title="Insert YouTube video" onClick={() => { saveSelection(); addYoutube() }}><Youtube className="w-4 h-4 text-red-600" /></Btn>
+        <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={onPickImages} />
+      </div>
+
+      {error && <p className="px-3 py-1.5 text-xs text-red-600 bg-red-50 border-b border-red-100">{error}</p>}
+
+      {/* Editing surface — same classes as the article page so the preview matches */}
+      <div
+        ref={ref}
+        contentEditable
+        suppressContentEditableWarning
+        data-placeholder={placeholder}
+        onFocus={ensureParagraph}
+        onInput={emit}
+        onBlur={() => { saveSelection(); emit() }}
+        onKeyUp={saveSelection}
+        onMouseUp={saveSelection}
+        className="rte-surface article-prose-content px-4 sm:px-6 py-4 outline-none text-gray-800 leading-relaxed"
+        style={{ minHeight }}
+      />
+    </div>
+  )
+}

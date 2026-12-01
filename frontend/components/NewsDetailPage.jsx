@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { Eye, Clock, ArrowLeft, Share2, Bookmark, Facebook, Twitter, MessageCircle, Quote } from 'lucide-react'
 import Image from 'next/image'
-import { getLocalizedText, getTranslatedCategory } from '@/lib/newsData'
+import { getLocalizedText, getLocalizedHtml, getTranslatedCategory } from '@/lib/newsData'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { getArticleAdSettings } from '@/lib/contentStore'
 import { news } from '@/lib/api'
@@ -41,11 +41,11 @@ const SANITIZE_CONFIG = {
     'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
     'ul', 'ol', 'li', 'a', 'blockquote', 'pre', 'code',
     'span', 'div', 'sub', 'sup', 'hr', 'table', 'thead',
-    'tbody', 'tr', 'th', 'td', 'img', 'figure', 'figcaption',
+    'tbody', 'tr', 'th', 'td', 'img', 'figure', 'figcaption', 'font', 'mark',
   ],
   ALLOWED_ATTR: [
     'href', 'target', 'rel', 'src', 'alt', 'width', 'height',
-    'class', 'style', 'title', 'colspan', 'rowspan',
+    'class', 'style', 'title', 'colspan', 'rowspan', 'size', 'color', 'face', 'align',
   ],
   ALLOW_DATA_ATTR: false,
   ADD_ATTR: ['target'],
@@ -53,8 +53,19 @@ const SANITIZE_CONFIG = {
 
 function sanitizeHtml(html) {
   if (!html) return '';
-  if (typeof window === 'undefined') return html; // SSR fallback
-  return DOMPurify.sanitize(formatArticleHtml(html), SANITIZE_CONFIG);
+  if (typeof window === 'undefined') {
+    // Server render (no DOM for DOMPurify): drop active content so nothing runs before
+    // the browser re-sanitizes the same HTML with DOMPurify on hydration.
+    return formatArticleHtml(html)
+      .replace(/<(script|style|iframe|object|embed|svg|math|form|input|button|textarea|select|link|meta|base)\b[\s\S]*?(<\/\1\s*>|$)/gi, '')
+      .replace(/<\/?(script|style|iframe|object|embed|svg|math|form|input|button|textarea|select|link|meta|base)\b[^>]*>/gi, '')
+      .replace(/\s(on[a-z]+|formaction|srcdoc)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/(href|src)\s*=\s*(["']?)\s*(javascript|vbscript|data:(?!image\/))[^"'\s>]*/gi, '$1=$2#');
+  }
+  const clean = DOMPurify.sanitize(formatArticleHtml(html), SANITIZE_CONFIG);
+  // Editor YouTube blocks become a player (the id is validated, the iframe is ours).
+  return clean.replace(/<figure[^>]*class="yt-embed"[^>]*title="youtube:([A-Za-z0-9_-]{11})"[^>]*>[\s\S]*?<\/figure>/g,
+    (_, id) => `<div class="yt-embed-player"><iframe src="https://www.youtube-nocookie.com/embed/${id}?rel=0&playsinline=1" title="YouTube video" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>`);
 }
 
 // Share buttons: links point at /news/<id>, which serves preview tags (headline + photo).
@@ -164,7 +175,8 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
   useEffect(() => {
     setFullArticle(article)
     // If article only has a preview snippet (<= 160 chars), fetch full article from API
-    if (article?.id && (!article.content || (typeof article.content === 'string' && article.content.length <= 160))) {
+    // Lists/home only carry a preview (often the summary), so always load the full article.
+    if (article?.id) {
       news.getOne(article.id).then(res => {
         const data = res?.article || res
         if (data && data.content) {
@@ -189,7 +201,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
 
     if (!activeArticle?.id) return
 
-    const cacheKey = `tr_v2_${activeArticle.id}_${language}`
+    const cacheKey = `tr_v3_${activeArticle.id}_${language}`
     try {
       const cached = sessionStorage.getItem(cacheKey)
       if (cached) {
@@ -233,6 +245,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
 
     const runDynamicTranslations = async () => {
       const out = { title: '', summary: '', content: '', done: false }
+      let allComplete = true
 
       if (needsTranslation(rawTitle, language)) {
         const src = extractSource(rawTitle)
@@ -260,6 +273,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
         const src = extractSource(rawContent)
         if (src) {
           const r = await translateToTarget(src, language, 'auto')
+          if (r.complete === false) allComplete = false
           if (!isCancelled && r.ok && r.translated && r.translated !== src) {
             out.content = r.translated
             setDynamicContent(r.translated)
@@ -268,7 +282,9 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
       }
 
       if (!isCancelled) {
-        out.done = true
+        // Only remember a translation as finished when every piece translated,
+        // otherwise the next visit tries again instead of keeping mixed languages.
+        out.done = allComplete
         try {
           sessionStorage.setItem(cacheKey, JSON.stringify(out))
         } catch {}
@@ -288,7 +304,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
 
   const title = dynamicTitle || getLocalizedText(activeArticle.title, language)
   const category = getTranslatedCategory(activeArticle.category, language)
-  const content = dynamicContent || getLocalizedText(activeArticle.content, language)
+  const content = dynamicContent || getLocalizedHtml(activeArticle.content, language)
   const summary = dynamicSummary || getLocalizedText(activeArticle.metaDescription || activeArticle.shortDescription || activeArticle.summary, language)
 
   // Get related news - use API data if available, otherwise fallback to static
@@ -473,12 +489,14 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
               activeArticle.images?.find((u) => u && !u.includes('transparent.gif'))
             if (!heroImage) return null
             return (
-              <div className="relative aspect-video rounded-xl overflow-hidden shadow-sm border border-gray-100 bg-gray-100 w-full max-w-full min-w-0">
+              <div className="relative aspect-video rounded-xl overflow-hidden shadow-sm border border-gray-100 bg-gray-900 w-full max-w-full min-w-0">
+                {/* Blurred copy fills the frame; the real photo is shown whole (portrait photos are not cut) */}
+                <Image src={proxyImageUrl(heroImage)} alt="" aria-hidden="true" fill className="object-cover scale-110 blur-2xl opacity-60" onError={fallbackToPlaceholder} />
                 <Image
                   src={proxyImageUrl(heroImage)}
                   alt={title}
                   fill
-                  className="object-cover w-full h-full"
+                  className="object-contain w-full h-full"
                   priority
                   onError={fallbackToPlaceholder}
                 />
@@ -546,8 +564,9 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
                     />
                     <div className="my-6 sm:my-8 space-y-6 w-full min-w-0">
                       {galleryImgs.map((img, idx) => (
-                        <div key={idx} className="relative w-full max-w-full rounded-xl overflow-hidden shadow-sm bg-gray-100" style={{ aspectRatio: '16/10' }}>
-                          <Image src={proxyImageUrl(img)} alt={`${title} - Image ${idx + 2}`} fill className="object-cover" onError={fallbackToPlaceholder} />
+                        <div key={idx} className="w-full max-w-full rounded-xl overflow-hidden shadow-sm bg-gray-100">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={proxyImageUrl(img)} alt={`${title} - Image ${idx + 2}`} loading="lazy" className="block w-full h-auto max-h-[80vh] object-contain mx-auto" onError={fallbackToPlaceholder} />
                         </div>
                       ))}
                     </div>
@@ -567,8 +586,9 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
                   />
                   <div className="my-6 sm:my-8 space-y-6 w-full min-w-0">
                     {galleryImgs.map((img, idx) => (
-                      <div key={idx} className="relative w-full max-w-full rounded-xl overflow-hidden shadow-sm bg-gray-100" style={{ aspectRatio: '16/10' }}>
-                        <Image src={proxyImageUrl(img)} alt={`${title} - Image ${idx + 2}`} fill className="object-cover" onError={fallbackToPlaceholder} />
+                      <div key={idx} className="w-full max-w-full rounded-xl overflow-hidden shadow-sm bg-gray-100">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={proxyImageUrl(img)} alt={`${title} - Image ${idx + 2}`} loading="lazy" className="block w-full h-auto max-h-[80vh] object-contain mx-auto" onError={fallbackToPlaceholder} />
                       </div>
                     ))}
                   </div>
