@@ -5203,7 +5203,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
 
                               {/* Image URL Input */}
                               <div className="space-y-1.5">
-                                <Label className="text-sm font-semibold text-gray-700">Image URL <span className="text-xs font-normal text-emerald-500 ml-1">(Auto-compressed)</span></Label>
+                                <Label className="text-sm font-semibold text-gray-700">Image URL <span className="text-xs font-normal text-gray-500 ml-1">1080 × 1080 px (square) · home right side + phone card</span></Label>
                                 <div className="flex gap-2">
                                   <Input
                                     placeholder="Paste image URL..."
@@ -5336,7 +5336,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                 </div>
                 <div className="grid gap-6 md:grid-cols-2">
                   <div className="space-y-2">
-                    <Label className="text-gray-700 font-semibold">Image URL <span className="text-xs font-normal text-emerald-500 ml-1">(Auto-compressed)</span></Label>
+                    <Label className="text-gray-700 font-semibold">Image URL <span className="text-xs font-normal text-gray-500 ml-1">1200 × 300 px (4:1) · after article text + home strip</span></Label>
                     <div className="flex gap-2">
                       <Input
                         placeholder="https://example.com/banner.jpg"
@@ -5432,7 +5432,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                 </div>
                 <div className="grid gap-6 md:grid-cols-2">
                   <div className="space-y-2">
-                    <Label className="text-gray-700 font-semibold">Image URL <span className="text-xs font-normal text-emerald-500 ml-1">(Auto-compressed)</span></Label>
+                    <Label className="text-gray-700 font-semibold">Image URL <span className="text-xs font-normal text-gray-500 ml-1">600 × 750 px (4:5) · article right side, stays in view</span></Label>
                     <div className="flex gap-2">
                       <Input
                         placeholder="https://example.com/sticky-ad.jpg"
@@ -5603,7 +5603,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <Label className="text-gray-700 font-semibold">Custom Image URL (Optional - replaces default gradient) <span className="text-xs font-normal text-emerald-500 ml-1">(Auto-compressed)</span></Label>
+                    <Label className="text-gray-700 font-semibold">Custom Image URL (Optional - replaces default gradient) <span className="text-xs font-normal text-gray-500 ml-1">1200 × 628 px · home page</span></Label>
                     <div className="flex gap-2">
                       <Input
                         placeholder="https://example.com/business-ad.jpg"

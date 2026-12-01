@@ -1411,29 +1411,16 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
         </>
       )}
 
-      {/* DESKTOP AD ROW — the ads that only had phone slots (business, banner, sticky) */}
-      {(() => {
-        const ads = []
-        if (businessAdSettings?.enabled && businessAdSettings.imageUrl) ads.push({ key: 'business', src: businessAdSettings.imageUrl, link: businessAdSettings.linkUrl, title: businessAdSettings.title })
-        if (articleAdSettings?.banner?.enabled && articleAdSettings.banner.imageUrl) ads.push({ key: 'banner', src: articleAdSettings.banner.imageUrl, link: articleAdSettings.banner.linkUrl, title: articleAdSettings.banner.title, wide: true })
-        if (articleAdSettings?.sticky?.enabled && articleAdSettings.sticky.imageUrl) ads.push({ key: 'sticky', src: articleAdSettings.sticky.imageUrl, link: articleAdSettings.sticky.linkUrl, title: articleAdSettings.sticky.title })
-        if (!ads.length) return null
-        return (
-          <section className="hidden lg:block w-full max-w-[1340px] mx-auto px-6 mb-10">
-            <div className="grid gap-5" style={{ gridTemplateColumns: ads.map((a) => (a.wide ? '2fr' : '1fr')).join(' ') }}>
-              {ads.map((a) => (
-                <a key={a.key} href={a.link || '#'} target="_blank" rel="noopener noreferrer" className="relative block h-[260px] rounded-2xl overflow-hidden bg-[#0f111a] shadow-sm group">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={proxyImageUrl(a.src)} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-50" />
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={proxyImageUrl(a.src)} alt={a.title || 'Advertisement'} className="relative w-full h-full object-contain transition-transform duration-500 group-hover:scale-[1.02]" />
-                  <span className="absolute top-2 right-2 bg-black/60 text-white text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded">{t('advertisement') || 'Ad'}</span>
-                </a>
-              ))}
-            </div>
-          </section>
-        )
-      })()}
+      {/* DESKTOP: article banner ad strip (1200×300) — its own spot, natural shape, no blurred bars */}
+      {articleAdSettings?.banner?.enabled && articleAdSettings.banner.imageUrl && (
+        <section className="hidden lg:block w-full max-w-[1340px] mx-auto px-6 mb-10">
+          <a href={articleAdSettings.banner.linkUrl || '#'} target="_blank" rel="noopener noreferrer" className="relative block w-fit max-w-full mx-auto rounded-2xl overflow-hidden shadow-sm">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={proxyImageUrl(articleAdSettings.banner.imageUrl)} alt={articleAdSettings.banner.title || 'Advertisement'} className="block w-auto max-w-full h-auto max-h-[300px]" />
+            <span className="absolute top-2 right-2 bg-black/60 text-white text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded">{t('advertisement') || 'Ad'}</span>
+          </a>
+        </section>
+      )}
 
       {/* NATIONAL POLITICS + CRIME & JUSTICE — Side by Side (desktop) + LIVE TV */}
       <section className="mb-10 w-full lg:max-w-[1340px] lg:mx-auto px-0 lg:px-6">
@@ -1631,6 +1618,17 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               <NewsBox key={item.id} item={item} onClick={handleNewsClick} language={language} />
             ))}
           </div>
+        </section>
+      )}
+
+      {/* DESKTOP: business ad (1200×628) — separate spot further down, natural shape */}
+      {businessAdSettings?.enabled && businessAdSettings.imageUrl && (
+        <section className="hidden lg:block w-full max-w-[1340px] mx-auto px-6 my-10">
+          <a href={businessAdSettings.linkUrl || '#'} target="_blank" rel="noopener noreferrer" className="relative block w-fit max-w-full mx-auto rounded-2xl overflow-hidden shadow-sm">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={proxyImageUrl(businessAdSettings.imageUrl)} alt={businessAdSettings.title || 'Advertisement'} className="block w-auto max-w-full h-auto max-h-[360px]" />
+            <span className="absolute top-2 right-2 bg-black/60 text-white text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded">{t('advertisement') || 'Ad'}</span>
+          </a>
         </section>
       )}
 
