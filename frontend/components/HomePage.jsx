@@ -1282,7 +1282,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
           <div className="relative text-white py-6 sm:py-8 px-4 sm:px-6 lg:px-8 overflow-hidden shadow-[0_20px_60px_rgba(0,0,0,0.75)] rounded-2xl border border-red-500/35 ring-1 ring-white/10 bg-[#08080c]">
             {/* Full-vibrancy Crime Scene background layer (red splashes, handcuffs, fingerprint & caution tape) */}
             <div className="absolute inset-0 z-0 pointer-events-none">
-              <Image src="/crime-investigation-bg.jpg" alt="" fill className="object-cover object-center" priority />
+              <Image src="/crime-scene-bg.jpg" alt="" fill className="object-cover object-center" priority />
               <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/35"></div>
             </div>
 
