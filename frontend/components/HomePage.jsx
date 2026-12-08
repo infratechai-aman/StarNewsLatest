@@ -317,19 +317,28 @@ const NewsCard = ({ item, onClick, accentColor = 'red', language }) => {
 
 const BusinessAdWidget = ({ settings, t, onClick }) => {
   if (!settings?.enabled) return null
+  const hasExternalLink = Boolean(settings?.linkUrl && settings.linkUrl.trim() && settings.linkUrl.trim() !== '#')
+  const handleAction = (e) => {
+    if (typeof onClick === 'function') onClick(e)
+    if (hasExternalLink) {
+      window.open(settings.linkUrl.trim(), '_blank', 'noopener,noreferrer')
+    } else if (!settings?.imageUrl) {
+      window.dispatchEvent(new CustomEvent('openPostAdModal'))
+    }
+  }
   return (
     <Card
       className="overflow-hidden border-2 border-gray-200 shadow-lg bg-gradient-to-br from-yellow-400 via-orange-500 to-red-500 cursor-pointer transition-transform hover:scale-[1.02] mb-4"
-      onClick={onClick}
+      onClick={handleAction}
     >
       <CardContent className="p-0 h-64 relative flex flex-col items-center justify-center text-center">
-        <Badge className="absolute top-2 right-2 bg-white/30 text-white text-xs">{t('advertisement')}</Badge>
+        <Badge className="absolute top-2 right-2 z-10 bg-white/30 text-white text-xs">{t('advertisement')}</Badge>
         {settings?.imageUrl ? (
           <div className="relative w-full h-full">
             <Image src={proxyImageUrl(settings.imageUrl)} alt="" aria-hidden="true" fill className="object-cover scale-110 blur-xl opacity-50" sizes="300px" />
             <Image
               src={proxyImageUrl(settings.imageUrl)}
-              alt="Business Ad"
+              alt={settings?.title || 'Business Ad'}
               fill
               className="object-contain"
               sizes="(max-width: 768px) 100vw, 300px"
@@ -342,7 +351,10 @@ const BusinessAdWidget = ({ settings, t, onClick }) => {
             <div className="mt-4 border-t border-white/30 pt-4">
               <Button
                 size="sm"
-                onClick={() => window.dispatchEvent(new CustomEvent('openPostAdModal'))}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleAction(e)
+                }}
                 className="mt-3 bg-white text-orange-600 hover:bg-gray-100 font-bold cursor-pointer shadow-sm active:scale-95 transition-transform"
               >
                 {settings?.buttonText || t('postYourAd')}
@@ -996,7 +1008,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                 <div key={item.id} className="flex flex-col">
                   {isAdPosition && businessAdSettings?.enabled && (
                     <div className="py-3 px-4 bg-gray-50 border-b border-gray-100">
-                      <BusinessAdWidget settings={businessAdSettings} t={t} onClick={() => { }} />
+                      <BusinessAdWidget settings={businessAdSettings} t={t} />
                     </div>
                   )}
                   <div onClick={() => handleNewsClick(item)} className="p-4 bg-white flex gap-4 items-stretch active:bg-gray-50 transition-colors cursor-pointer border-b border-gray-100 last:border-b-0">
@@ -1267,7 +1279,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
       {/* Mobile Ad Block */}
       {businessAdSettings?.enabled && (
         <div className="lg:hidden px-4 mb-6">
-          <BusinessAdWidget settings={businessAdSettings} t={t} onClick={() => { }} />
+          <BusinessAdWidget settings={businessAdSettings} t={t} />
         </div>
       )}
 
@@ -1550,14 +1562,20 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
 
       {/* Crime showcase above already covers mobile & desktop Crime news without duplicating here */}
 
-      {/* DESKTOP: business ad (1200×628) — separate spot further down, natural shape */}
-      {businessAdSettings?.enabled && businessAdSettings.imageUrl && (
+      {/* DESKTOP: business ad (1200×628 banner when image is set, or CTA card fallback) */}
+      {businessAdSettings?.enabled && (
         <section className="hidden lg:block w-full max-w-[1340px] mx-auto px-6 my-10">
-          <a href={businessAdSettings.linkUrl || '#'} target="_blank" rel="noopener noreferrer" className="relative block w-fit max-w-full mx-auto rounded-2xl overflow-hidden shadow-sm">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={proxyImageUrl(businessAdSettings.imageUrl)} alt={businessAdSettings.title || 'Advertisement'} className="block w-auto max-w-full h-auto max-h-[360px]" />
-            <span className="absolute top-2 right-2 bg-black/60 text-white text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded">{t('advertisement') || 'Ad'}</span>
-          </a>
+          {businessAdSettings.imageUrl ? (
+            <a href={businessAdSettings.linkUrl || '#'} target="_blank" rel="noopener noreferrer" className="relative block w-fit max-w-full mx-auto rounded-2xl overflow-hidden shadow-sm">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={proxyImageUrl(businessAdSettings.imageUrl)} alt={businessAdSettings.title || 'Advertisement'} className="block w-auto max-w-full h-auto max-h-[360px]" />
+              <span className="absolute top-2 right-2 bg-black/60 text-white text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded">{t('advertisement') || 'Ad'}</span>
+            </a>
+          ) : (
+            <div className="max-w-md mx-auto">
+              <BusinessAdWidget settings={businessAdSettings} t={t} />
+            </div>
+          )}
         </section>
       )}
 

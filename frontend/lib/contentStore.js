@@ -1,5 +1,6 @@
 // Content Store - localStorage-based admin content settings
 // Allows admin to control what appears on frontend without backend changes
+import { getFreshToken } from '@/lib/api'
 
 const STORAGE_KEY = 'starnews_content_settings'
 
@@ -350,13 +351,17 @@ export default {
 // ── Server-backed article/business ads (visible to every visitor on every device) ──
 const postAdSlot = async (slot, body) => {
     try {
-        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : ''
-        await fetch(`/api/ads/${slot}`, {
+        const fresh = typeof window !== 'undefined' ? await getFreshToken().catch(() => null) : null
+        const token = fresh || (typeof window !== 'undefined' ? localStorage.getItem('token') : '')
+        const res = await fetch(`/api/ads/${slot}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
             body: JSON.stringify(body),
         })
-    } catch { /* keep local copy; admin can save again */ }
+        return res.ok
+    } catch {
+        return false
+    }
 }
 
 const pullAdSlot = async (slot, localKey) => {
@@ -375,15 +380,15 @@ export const fetchArticleAdSettings = async () => { await pullAdSlot('article', 
 export const fetchBusinessAdSettings = async () => { await pullAdSlot('business', 'businessAd'); return getBusinessAdSettings() }
 
 // Admin saves: keep the old local behaviour and also store on the server.
-export const saveArticleAdSettingsRemote = (adSettings) => {
-    const res = saveArticleAdSettings(adSettings)
-    postAdSlot('article', getContentSettings().articleAd || adSettings)
-    return res
+export const saveArticleAdSettingsRemote = async (adSettings) => {
+    const localOk = saveArticleAdSettings(adSettings)
+    const remoteOk = await postAdSlot('article', getContentSettings().articleAd || adSettings)
+    return { localOk, remoteOk }
 }
-export const saveBusinessAdSettingsRemote = (adSettings) => {
-    const res = saveBusinessAdSettings(adSettings)
-    postAdSlot('business', getContentSettings().businessAd || adSettings)
-    return res
+export const saveBusinessAdSettingsRemote = async (adSettings) => {
+    const localOk = saveBusinessAdSettings(adSettings)
+    const remoteOk = await postAdSlot('business', getContentSettings().businessAd || adSettings)
+    return { localOk, remoteOk }
 }
 
 // One-time migration: ads that were saved only in this admin browser get copied to

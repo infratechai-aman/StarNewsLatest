@@ -5506,10 +5506,14 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
               {/* Save Button */}
               <Button
                 className="w-full bg-pink-600 hover:bg-pink-700"
-                onClick={() => {
-                  saveArticleAdSettings(contentSettings.articleAd)
+                onClick={async () => {
+                  const result = await saveArticleAdSettings(contentSettings.articleAd)
                   saveContentSettings(contentSettings)
-                  toast({ title: 'Article Page Ads Saved' })
+                  if (result?.remoteOk === false) {
+                    toast({ title: 'Saved locally, but server sync failed — please sign in again', variant: 'destructive' })
+                  } else {
+                    toast({ title: 'Article Page Ads Saved' })
+                  }
                 }}
               >
                 Save Inner Page Ad Settings
@@ -5517,16 +5521,16 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
             </CardContent>
           </Card>
 
-          {/* Homepage Business Sidebar Ad */}
+          {/* Homepage Business Ad */}
           <Card className="border-0 shadow-sm rounded-2xl overflow-hidden mt-6">
             <CardHeader className="bg-white border-b border-gray-100 pb-4">
               <CardTitle className="text-lg font-bold text-gray-800 flex items-center gap-2">
                 <div className="w-8 h-8 rounded-full bg-orange-100 flex items-center justify-center text-orange-600">
                   <Building2 className="h-4 w-4" />
                 </div>
-                Homepage Business Sidebar Ad
+                Homepage Business Ad
               </CardTitle>
-              <CardDescription className="mt-1">Manage the "BUSINESS Advertisement" sidebar on homepage</CardDescription>
+              <CardDescription className="mt-1">Shown on homepage (above Crime on mobile, above Sports on desktop)</CardDescription>
             </CardHeader>
             <CardContent className="bg-white p-6 space-y-6">
               <div className="flex items-center justify-between p-5 bg-orange-50/50 rounded-2xl border border-orange-100">
@@ -5536,19 +5540,23 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                   </div>
                   <div>
                     <p className="font-bold text-gray-800 text-lg">Business Ad Section</p>
-                    <p className="text-sm text-gray-500 font-medium">Show/hide the BUSINESS sidebar on homepage</p>
+                    <p className="text-sm text-gray-500 font-medium">Turn ON to configure and display the BUSINESS ad on homepage</p>
                   </div>
                 </div>
                 <Switch
                   checked={contentSettings.businessAd?.enabled}
-                  onCheckedChange={(checked) => {
+                  onCheckedChange={async (checked) => {
                     const updated = {
                       ...contentSettings,
                       businessAd: { ...contentSettings.businessAd, enabled: checked }
                     }
                     setContentSettings(updated)
-                    saveBusinessAdSettings(updated.businessAd)
-                    toast({ title: checked ? 'Business Ad Section Enabled' : 'Business Ad Section Disabled' })
+                    const result = await saveBusinessAdSettings(updated.businessAd)
+                    if (result?.remoteOk === false) {
+                      toast({ title: 'Saved locally, but server sync failed', variant: 'destructive' })
+                    } else {
+                      toast({ title: checked ? 'Business Ad Section Enabled' : 'Business Ad Section Disabled' })
+                    }
                   }}
                   className="data-[state=checked]:bg-orange-500"
                 />
@@ -5609,7 +5617,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <Label className="text-gray-700 font-semibold">Custom Image URL (Optional - replaces default gradient) <span className="text-xs font-normal text-gray-500 ml-1">1200 × 628 px · home page</span></Label>
+                    <Label className="text-gray-700 font-semibold">Custom Image URL (Optional - clears to show gradient CTA card) <span className="text-xs font-normal text-gray-500 ml-1">1200 × 628 px · home page</span></Label>
                     <div className="flex gap-2">
                       <Input
                         placeholder="https://example.com/business-ad.jpg"
@@ -5627,13 +5635,14 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                         className="hidden"
                         onChange={async (e) => {
                           const file = e.target.files?.[0]
+                          e.target.value = ''
                           if (!file) return
                           const url = await compressAndUpload(file)
                           if (url) {
-                            setContentSettings({
-                              ...contentSettings,
-                              businessAd: { ...contentSettings.businessAd, imageUrl: url }
-                            })
+                            setContentSettings((cs) => ({
+                              ...cs,
+                              businessAd: { ...cs.businessAd, imageUrl: url }
+                            }))
                             toast({ title: 'Business Ad Image uploaded!' })
                           }
                         }}
@@ -5645,13 +5654,36 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                       >
                         <Upload className="h-4 w-4 mr-2" /> Upload
                       </Button>
+                      {contentSettings.businessAd?.imageUrl && (
+                        <Button
+                          variant="destructive"
+                          size="icon"
+                          className="rounded-xl h-10 w-10"
+                          onClick={() => setContentSettings({
+                            ...contentSettings,
+                            businessAd: { ...contentSettings.businessAd, imageUrl: '' }
+                          })}
+                          title="Clear Image"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
                     </div>
+                    {contentSettings.businessAd?.imageUrl && (
+                      <div className="mt-2 rounded-lg overflow-hidden border border-gray-200 bg-gray-950/90">
+                        <img src={getProxiedImageUrl(contentSettings.businessAd.imageUrl)} alt="Business ad preview" className="w-full max-h-28 object-contain mx-auto" />
+                      </div>
+                    )}
                   </div>
                   <Button
                     className="bg-orange-600 hover:bg-orange-700 text-white rounded-xl shadow-sm w-full h-11 text-base mt-2"
-                    onClick={() => {
-                      saveBusinessAdSettings(contentSettings.businessAd)
-                      toast({ title: 'Business Sidebar Ad Settings Saved' })
+                    onClick={async () => {
+                      const result = await saveBusinessAdSettings(contentSettings.businessAd)
+                      if (result?.remoteOk === false) {
+                        toast({ title: 'Failed to save to server — please sign in again', variant: 'destructive' })
+                      } else {
+                        toast({ title: 'Business Ad Settings Saved' })
+                      }
                     }}
                   >
                     <Check className="h-4 w-4 mr-2" />
