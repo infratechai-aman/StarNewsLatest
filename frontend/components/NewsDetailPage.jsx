@@ -90,8 +90,8 @@ const shareArticle = async (article, target) => {
 ${url}`)}`,
   }
   if (target === 'native') {
-    if (navigator.share) { try { await navigator.share({ title, url }) } catch {} return }
-    try { await navigator.clipboard.writeText(url) } catch {}
+    if (navigator.share) { try { await navigator.share({ title, url }) } catch { } return }
+    try { await navigator.clipboard.writeText(url) } catch { }
     return
   }
   window.open(links[target], '_blank', 'noopener,noreferrer')
@@ -126,7 +126,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
       }
     }
     loadSettings()
-    fetchArticleAdSettings().then((st) => st && setArticleAdSettings(st)).catch(() => {})
+    fetchArticleAdSettings().then((st) => st && setArticleAdSettings(st)).catch(() => { })
     if (typeof window !== 'undefined') {
       window.addEventListener('adSettingsChanged', loadSettings)
       window.addEventListener('storage', loadSettings)
@@ -221,7 +221,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
         if (parsed.content) setDynamicContent(parsed.content)
         if (parsed.done) return
       }
-    } catch {}
+    } catch { }
 
     // Old machine translations were saved as sentence fragments, one per paragraph
     // ("Is. An important decision…", "। डीएमके…"). Count those break marks.
@@ -310,11 +310,11 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
         out.done = allComplete
         try {
           sessionStorage.setItem(cacheKey, JSON.stringify(out))
-        } catch {}
+        } catch { }
       }
     }
 
-    runDynamicTranslations().catch(() => {})
+    runDynamicTranslations().catch(() => { })
 
     return () => {
       isCancelled = true
@@ -382,7 +382,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
           <ArrowLeft className="w-3 md:w-3.5 h-3 md:h-3.5" /> {t('home') || (language === 'mr' ? 'मुख्यपृष्ठ' : language === 'hi' ? 'होम' : 'Home')}
         </button>
         <span className="shrink-0 text-gray-400">&gt;</span>
-        <button onClick={() => {if(setCurrentView) setCurrentView('news')}} className="hover:text-red-600 transition-colors cursor-pointer shrink-0">
+        <button onClick={() => { if (setCurrentView) setCurrentView('news') }} className="hover:text-red-600 transition-colors cursor-pointer shrink-0">
           {t('news') || (language === 'mr' ? 'बातम्या' : language === 'hi' ? 'समाचार' : 'News')}
         </button>
         <span className="shrink-0 text-gray-400">&gt;</span>
@@ -404,22 +404,22 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
               </Badge>
               <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                 <div className="flex bg-gray-100 rounded-full p-0.5 sm:p-1 border border-gray-200">
-                  <button 
-                    onClick={() => setFontSizeLevel('sm')} 
+                  <button
+                    onClick={() => setFontSizeLevel('sm')}
                     className={`px-2.5 sm:px-3 py-1 text-xs font-bold rounded-full transition-all ${fontSizeLevel === 'sm' ? 'bg-white text-black shadow-sm' : 'text-gray-600 hover:text-black'}`}
                     title="Small Font"
                   >
                     A-
                   </button>
-                  <button 
-                    onClick={() => setFontSizeLevel('base')} 
+                  <button
+                    onClick={() => setFontSizeLevel('base')}
                     className={`px-2.5 sm:px-3 py-1 text-xs font-bold rounded-full transition-all ${fontSizeLevel === 'base' ? 'bg-white text-black shadow-sm' : 'text-gray-600 hover:text-black'}`}
                     title="Standard Font"
                   >
                     A
                   </button>
-                  <button 
-                    onClick={() => setFontSizeLevel('lg')} 
+                  <button
+                    onClick={() => setFontSizeLevel('lg')}
                     className={`px-2.5 sm:px-3 py-1 text-xs font-bold rounded-full transition-all ${fontSizeLevel === 'lg' ? 'bg-white text-black shadow-sm' : 'text-gray-600 hover:text-black'}`}
                     title="Large Font"
                   >
@@ -432,10 +432,10 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
               </div>
             </div>
 
-            <h1 className="text-xl sm:text-2xl md:text-3xl lg:text-[38px] font-black text-gray-900 leading-[1.45] sm:leading-[1.42] lg:leading-[1.38] tracking-normal break-words [overflow-wrap:anywhere] w-full">
+            <h1 className="text-xl sm:text-2xl md:text-3xl lg:text-[38px] font-black text-gray-900 leading-[1.45] sm:leading-[1.42] lg:leading-[1.38] tracking-normal [text-wrap:wrap] break-words [overflow-wrap:anywhere] w-full">
               {title}
             </h1>
-            
+
             {summary && (
               <p className="text-sm sm:text-base md:text-lg font-medium text-gray-600 leading-[1.6] break-words [overflow-wrap:anywhere] w-full">
                 {stripMarkdown(summary)}
@@ -464,7 +464,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
                   </div>
                 </div>
               )}
-              
+
               <div className="flex flex-wrap items-center gap-3 sm:gap-4 border-l border-gray-300 pl-3 sm:pl-4 min-w-0">
                 <span className="flex items-center gap-1.5 shrink-0">
                   <Clock className="w-3.5 h-3.5 text-gray-400 shrink-0" />
@@ -483,7 +483,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
               </span>
               <button type="button" aria-label="Share on Facebook" onClick={() => shareArticle(article, 'facebook')} className="w-9 h-9 sm:w-8 sm:h-8 rounded-full bg-[#1877F2] text-white flex items-center justify-center hover:opacity-85 active:scale-95 transition"><Facebook className="w-4 h-4" /></button>
               <button type="button" aria-label="Share on X" onClick={() => shareArticle(article, 'x')} className="w-9 h-9 sm:w-8 sm:h-8 rounded-full bg-black text-white flex items-center justify-center hover:opacity-85 active:scale-95 transition">
-                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" /></svg>
               </button>
               <button type="button" aria-label="Share on WhatsApp" onClick={() => shareArticle(article, 'whatsapp')} className="w-9 h-9 sm:w-8 sm:h-8 rounded-full bg-[#25D366] text-white flex items-center justify-center hover:opacity-85 active:scale-95 transition">
                 <MessageCircle className="w-4 h-4" />
@@ -560,9 +560,8 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
           })()}
 
           {/* Article Body with Inline Gallery Images */}
-          <div className={`text-gray-800 leading-relaxed space-y-4 pb-6 break-words [overflow-wrap:anywhere] article-prose-content w-full min-w-0 ${
-            fontSizeLevel === 'sm' ? 'text-sm sm:text-base' : fontSizeLevel === 'lg' ? 'text-lg sm:text-xl' : 'text-base sm:text-lg'
-          }`}>
+          <div className={`text-gray-800 leading-relaxed space-y-4 pb-6 break-words [overflow-wrap:anywhere] article-prose-content w-full min-w-0 ${fontSizeLevel === 'sm' ? 'text-sm sm:text-base' : fontSizeLevel === 'lg' ? 'text-lg sm:text-xl' : 'text-base sm:text-lg'
+            }`}>
             {(() => {
               const rawGallery = Array.isArray(activeArticle.galleryImages) ? activeArticle.galleryImages : []
               const rawThumbs = Array.isArray(activeArticle.thumbnails) ? activeArticle.thumbnails : []
@@ -719,12 +718,12 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
                 </p>
               </div>
             </div>
-            
+
             <div className="flex flex-col items-start md:items-end gap-2.5 shrink-0 w-full md:w-auto">
               <div className="flex items-center gap-2">
                 <button className="w-8 h-8 rounded-full border border-gray-300 text-gray-500 flex items-center justify-center hover:bg-gray-100 transition-colors"><Facebook className="w-4 h-4" /></button>
                 <button className="w-8 h-8 rounded-full border border-gray-300 text-gray-500 flex items-center justify-center hover:bg-gray-100 transition-colors">
-                  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+                  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" /></svg>
                 </button>
                 <button className="w-8 h-8 rounded-full border border-gray-300 text-gray-500 flex items-center justify-center hover:bg-gray-100 transition-colors">
                   <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33 2.78 2.78 0 0 0 1.94 2c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.33 29 29 0 0 0-.46-5.33z"></path><polygon points="9.75 15.02 15.5 11.75 9.75 8.48 9.75 15.02"></polygon></svg>
@@ -775,7 +774,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
               </h3>
               <button onClick={() => setCurrentView('news')} className="ml-auto text-xs font-bold text-blue-600 hover:underline shrink-0">{t('viewAll') || 'View All'} +</button>
             </div>
-            
+
             <div className="space-y-3 sm:space-y-4 w-full min-w-0">
               {relatedNews.slice(0, 5).map((item) => (
                 <div
@@ -814,7 +813,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
                 {t('trending') || (language === 'mr' ? 'सध्या ट्रेंडिंग' : language === 'hi' ? 'ट्रेंडिंग समाचार' : 'Trending Now')}
               </h3>
             </div>
-            
+
             <div className="space-y-4 sm:space-y-5 w-full min-w-0">
               {sidebarLatest.slice(0, 5).map((newsItem, idx) => (
                 <div
@@ -845,43 +844,43 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
           {/* Sticky block: stays in view while the reader scrolls the article,
               so the right side never looks empty (sidebar ad + newsletter). */}
           <div className="lg:sticky lg:top-24 space-y-6">
-          {articleAdSettings?.sticky?.enabled && articleAdSettings.sticky.imageUrl && (
-            <a href={articleAdSettings.sticky.linkUrl || '#'} target="_blank" rel="noopener noreferrer" className="relative block rounded-2xl overflow-hidden bg-[#0f111a] shadow-md">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={proxyImageUrl(articleAdSettings.sticky.imageUrl)} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-50" />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={proxyImageUrl(articleAdSettings.sticky.imageUrl)} alt={articleAdSettings.sticky.title || 'Advertisement'} className="relative block w-full h-auto max-h-[50vh] object-contain mx-auto" />
-              <span className="absolute top-2 right-2 bg-black/60 text-white text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded">Ad</span>
-            </a>
-          )}
-          {/* Newsletter / Stay Informed */}
-          <div className="bg-red-600 rounded-2xl p-6 sm:p-8 relative overflow-hidden text-white shadow-xl w-full min-w-0">
-            <div className="relative z-10 w-full min-w-0">
-              <h3 className="text-xl sm:text-2xl font-black leading-tight mb-2 break-words">
-                {language === 'mr' ? <>स्टार न्यूजसह<br/>माहितीपूर्ण राहा</> : language === 'hi' ? <>स्टार न्यूज़ के साथ<br/>अपडेट रहें</> : <>Stay Informed<br/>with StarNews</>}
-              </h3>
-              <p className="text-red-100 text-xs sm:text-sm mb-5 sm:mb-6 leading-relaxed">
-                {language === 'mr' ? 'ताज्या बातम्या, ब्रेकिंग अपडेट्स आणि प्रमुख घडामोडी थेट मिळवा.' : language === 'hi' ? 'ताज़ा ख़बरें, ब्रेकिंग अपडेट्स और शीर्ष कहानियां सीधे प्राप्त करें।' : 'Get the latest news, breaking updates and top stories delivered to you.'}
-              </p>
-              
-              <form className="flex flex-col gap-3 w-full" onSubmit={(e) => e.preventDefault()}>
-                <input 
-                  type="email" 
-                  placeholder={language === 'mr' ? 'तुमचा ईमेल प्रविष्ट करा' : language === 'hi' ? 'अपना ईमेल दर्ज करें' : 'Enter your email'} 
-                  className="w-full px-4 py-3 rounded-xl text-gray-900 text-sm focus:outline-none focus:ring-2 focus:ring-red-400"
-                />
-                <Button className="w-full bg-red-700 hover:bg-red-800 text-white font-bold py-3 rounded-xl transition-colors">
-                  {language === 'mr' ? 'सदस्यता घ्या' : language === 'hi' ? 'सब्सक्राइब करें' : 'Subscribe'}
-                </Button>
-              </form>
+            {articleAdSettings?.sticky?.enabled && articleAdSettings.sticky.imageUrl && (
+              <a href={articleAdSettings.sticky.linkUrl || '#'} target="_blank" rel="noopener noreferrer" className="relative block rounded-2xl overflow-hidden bg-[#0f111a] shadow-md">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={proxyImageUrl(articleAdSettings.sticky.imageUrl)} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-50" />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={proxyImageUrl(articleAdSettings.sticky.imageUrl)} alt={articleAdSettings.sticky.title || 'Advertisement'} className="relative block w-full h-auto max-h-[50vh] object-contain mx-auto" />
+                <span className="absolute top-2 right-2 bg-black/60 text-white text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded">Ad</span>
+              </a>
+            )}
+            {/* Newsletter / Stay Informed */}
+            <div className="bg-red-600 rounded-2xl p-6 sm:p-8 relative overflow-hidden text-white shadow-xl w-full min-w-0">
+              <div className="relative z-10 w-full min-w-0">
+                <h3 className="text-xl sm:text-2xl font-black leading-tight mb-2 break-words">
+                  {language === 'mr' ? <>स्टार न्यूजसह<br />माहितीपूर्ण राहा</> : language === 'hi' ? <>स्टार न्यूज़ के साथ<br />अपडेट रहें</> : <>Stay Informed<br />with StarNews</>}
+                </h3>
+                <p className="text-red-100 text-xs sm:text-sm mb-5 sm:mb-6 leading-relaxed">
+                  {language === 'mr' ? 'ताज्या बातम्या, ब्रेकिंग अपडेट्स आणि प्रमुख घडामोडी थेट मिळवा.' : language === 'hi' ? 'ताज़ा ख़बरें, ब्रेकिंग अपडेट्स और शीर्ष कहानियां सीधे प्राप्त करें।' : 'Get the latest news, breaking updates and top stories delivered to you.'}
+                </p>
+
+                <form className="flex flex-col gap-3 w-full" onSubmit={(e) => e.preventDefault()}>
+                  <input
+                    type="email"
+                    placeholder={language === 'mr' ? 'तुमचा ईमेल प्रविष्ट करा' : language === 'hi' ? 'अपना ईमेल दर्ज करें' : 'Enter your email'}
+                    className="w-full px-4 py-3 rounded-xl text-gray-900 text-sm focus:outline-none focus:ring-2 focus:ring-red-400"
+                  />
+                  <Button className="w-full bg-red-700 hover:bg-red-800 text-white font-bold py-3 rounded-xl transition-colors">
+                    {language === 'mr' ? 'सदस्यता घ्या' : language === 'hi' ? 'सब्सक्राइब करें' : 'Subscribe'}
+                  </Button>
+                </form>
+              </div>
+
+              <div className="absolute top-4 right-4 opacity-20 transform rotate-45 pointer-events-none">
+                <svg className="w-16 h-16 text-white" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
+                </svg>
+              </div>
             </div>
-            
-            <div className="absolute top-4 right-4 opacity-20 transform rotate-45 pointer-events-none">
-              <svg className="w-16 h-16 text-white" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
-              </svg>
-            </div>
-          </div>
           </div>
         </aside>
       </div>

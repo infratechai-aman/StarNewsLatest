@@ -171,18 +171,18 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Headings: balanced wrapping + slightly tighter tracking on large text */
+/* Headings: natural full-width wrapping so multi-line Devanagari headlines don't leave right gaps */
 h1, h2, h3 {
-  text-wrap: balance;
+  text-wrap: wrap;
 }
-/* Apple-style size-specific tracking: tighter as type grows, body near 0 */
+/* Clean tracking and Devanagari-safe vertical clearance across heading sizes */
 body {
   font-optical-sizing: auto;
   font-feature-settings: "kern" 1;
 }
-h1 { letter-spacing: -0.022em; line-height: 1.15; }
-h2 { letter-spacing: -0.017em; line-height: 1.2; }
-h3 { letter-spacing: -0.011em; }
+h1 { letter-spacing: 0; line-height: 1.38; }
+h2 { letter-spacing: 0; line-height: 1.38; }
+h3 { letter-spacing: 0; line-height: 1.4; }
 .text-xs, .text-\[10px\], .text-\[11px\] { letter-spacing: 0.005em; }
 
 /* Refined, unobtrusive scrollbars (desktop) */
@@ -481,9 +481,9 @@ img {
 .hero-title {
   font-family: var(--font-heading);
   font-weight: 900;
-  line-height: 1.1;
-  letter-spacing: -0.04em;
-  text-wrap: balance;
+  line-height: 1.35;
+  letter-spacing: 0;
+  text-wrap: wrap;
 }
 
 /* Drop Cap Effect */
