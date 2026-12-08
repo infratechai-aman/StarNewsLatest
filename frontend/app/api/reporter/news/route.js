@@ -6,6 +6,7 @@ import { purgeCache } from '@/lib/cache';
 const purgeNewsCaches = () => { ['news_', 'admin_news_list_', 'admin_pending', 'admin_stats', 'admin_reporters_with_stats'].forEach(k => purgeCache(k)); };
 
 import { translateText } from '@/lib/translation';
+import { resolveFacebookShareUrl } from '@/lib/facebook';
 
 // GET: My Submitted News
 export async function GET(request) {
@@ -57,7 +58,7 @@ export async function POST(request) {
 
     try {
         const body = await request.json();
-        const { title, content, categoryId, category, city, mainImage, galleryImages, videoUrl, youtubeUrl, tags, metaDescription, authorName, thumbnailUrl, featured } = body;
+        const { title, content, categoryId, category, city, mainImage, galleryImages, videoUrl, youtubeUrl, facebookUrl, tags, metaDescription, authorName, thumbnailUrl, featured } = body;
 
         // Content size limits
         if (!title || !content) {
@@ -71,12 +72,15 @@ export async function POST(request) {
         }
 
         // Auto-translate Title, Content, and Meta Description (parallel for speed)
-        const [translatedTitle, translatedContent, translatedMeta] = await Promise.all([
+        const [translatedTitle, translatedContent, translatedMeta, resolvedFacebookUrl] = await Promise.all([
             translateText(title),
             translateText(content),
             metaDescription && typeof metaDescription === 'string'
                 ? translateText(metaDescription)
-                : Promise.resolve(metaDescription || '')
+                : Promise.resolve(metaDescription || ''),
+            facebookUrl
+                ? resolveFacebookShareUrl(facebookUrl).then(u => u || '')
+                : Promise.resolve('')
         ]);
 
         // Resolve Category
@@ -92,6 +96,7 @@ export async function POST(request) {
             galleryImages: galleryImages || [],
             videoUrl: videoUrl || '',
             youtubeUrl: youtubeUrl || '',
+            facebookUrl: resolvedFacebookUrl,
             tags: tags || [],
             metaDescription: translatedMeta,
             authorId: authResult.user.userId,

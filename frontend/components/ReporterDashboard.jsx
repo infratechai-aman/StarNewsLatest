@@ -20,6 +20,7 @@ import { getFreshToken, authenticatedFetch } from '@/lib/api'
 import { compressImage } from '@/lib/imageCompress'
 import { proxyImageUrl } from '@/lib/imageProxy'
 import { translateText, isLocalizedComplete } from '@/lib/translation'
+import { normalizeFacebookVideoUrl } from '@/lib/facebook'
 
 const extractReporterText = (v) =>
   !v ? '' : typeof v === 'string' ? v : (v.hi || v.mr || v.en || Object.values(v).find((x) => typeof x === 'string') || '')
@@ -75,6 +76,7 @@ const ReporterDashboard = ({ user, onLogout }) => {
     mainImage: '',
     secondImage: '',
     youtubeUrl: '',
+    facebookUrl: '',
     thumbnailUrl: '',
     metaDescription: '',
     tags: '',
@@ -232,6 +234,10 @@ const ReporterDashboard = ({ user, onLogout }) => {
       alert('Please fill in Title, Category and Content')
       return
     }
+    if (newsFormData.facebookUrl?.trim() && !normalizeFacebookVideoUrl(newsFormData.facebookUrl)) {
+      alert('Please enter a valid Facebook Video URL (facebook.com /videos/, /watch, /reel/, /share/v/, /share/r/, or fb.watch)')
+      return
+    }
 
     setLoading(true)
     try {
@@ -313,6 +319,7 @@ const ReporterDashboard = ({ user, onLogout }) => {
         galleryImages: secondImageUrl ? [secondImageUrl] : [],
         youtubeUrl: newsFormData.youtubeUrl,
         videoUrl: newsFormData.youtubeUrl,
+        facebookUrl: newsFormData.facebookUrl?.trim() ? (normalizeFacebookVideoUrl(newsFormData.facebookUrl) || '') : '',
         thumbnailUrl: thumbnailUrl,
         metaDescription: translatedMeta,
         tags: newsFormData.tags ? newsFormData.tags.split(',').map(t => t.trim()).filter(Boolean) : [],
@@ -333,7 +340,7 @@ const ReporterDashboard = ({ user, onLogout }) => {
         setEditingNewsItem(null)
         setNewsFormData({
           title: '', content: '', categoryId: 'City News', city: '', mainImage: '', secondImage: '',
-          youtubeUrl: '', thumbnailUrl: '', metaDescription: '', tags: '',
+          youtubeUrl: '', facebookUrl: '', thumbnailUrl: '', metaDescription: '', tags: '',
           featured: false, showOnHome: true, authorName: user?.name || ''
         })
         setActiveTab('my-news')
@@ -454,6 +461,7 @@ const ReporterDashboard = ({ user, onLogout }) => {
       mainImage: article.mainImage || '',
       secondImage: (article.galleryImages && article.galleryImages[0]) || '',
       youtubeUrl: article.youtubeUrl || article.videoUrl || '',
+      facebookUrl: article.facebookUrl || '',
       thumbnailUrl: article.thumbnailUrl || (article.thumbnails && article.thumbnails[0]) || '',
       metaDescription: extractReporterText(article.metaDescription),
       tags: Array.isArray(article.tags) ? article.tags.join(', ') : (article.tags || ''),
@@ -812,7 +820,7 @@ const ReporterDashboard = ({ user, onLogout }) => {
                       setEditingNewsItem(null)
                       setNewsFormData({
                         title: '', content: '', categoryId: 'City News', city: '', mainImage: '', secondImage: '',
-                        youtubeUrl: '', thumbnailUrl: '', metaDescription: '', tags: '',
+                        youtubeUrl: '', facebookUrl: '', thumbnailUrl: '', metaDescription: '', tags: '',
                         featured: false, showOnHome: true, authorName: user?.name || ''
                       })
                     }}
@@ -993,14 +1001,15 @@ const ReporterDashboard = ({ user, onLogout }) => {
                     </div>
                   </div>
 
-                  {/* YouTube / Video URL & Thumbnail Image */}
+                  {/* YouTube & Facebook Video URLs */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
 
                     <div className="space-y-2">
-                      <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block">
-                        YouTube / Video URL
+                      <label htmlFor="reporter-youtube-url" className="text-xs font-bold text-gray-700 uppercase tracking-wider block">
+                        YouTube Video URL (optional)
                       </label>
                       <input
+                        id="reporter-youtube-url"
                         type="url"
                         value={newsFormData.youtubeUrl}
                         onChange={(e) => setNewsFormData({ ...newsFormData, youtubeUrl: e.target.value })}
@@ -1011,46 +1020,73 @@ const ReporterDashboard = ({ user, onLogout }) => {
                     </div>
 
                     <div className="space-y-2">
-                      <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block">
-                        Thumbnail Image
+                      <label htmlFor="reporter-facebook-url" className="text-xs font-bold text-gray-700 uppercase tracking-wider block">
+                        Facebook Video URL (optional)
                       </label>
-                      <div className="flex gap-2">
-                        <input
-                          type="url"
-                          value={newsFormData.thumbnailUrl}
-                          onChange={(e) => setNewsFormData({ ...newsFormData, thumbnailUrl: e.target.value })}
-                          placeholder="https://thumbnail-url.jpg"
-                          className="flex-1 h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
-                        />
-                        <label className="cursor-pointer shrink-0">
-                          <input
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={async (e) => {
-                              const file = e.target.files?.[0]
-                              if (file) {
-                                try {
-                                  const compressed = await compressImage(file, 300, 800)
-                                  setNewsFormData(prev => ({ ...prev, thumbnailUrl: compressed }))
-                                } catch (err) {
-                                  alert('Failed to process image: ' + err.message)
-                                }
-                              }
-                            }}
-                          />
-                          <span className="inline-flex items-center h-11 px-4 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 rounded-xl text-xs font-semibold shadow-xs transition-colors cursor-pointer">
-                            <Upload className="w-3.5 h-3.5 mr-1.5" /> Upload
-                          </span>
-                        </label>
-                      </div>
-                      <p className="text-[11px] text-gray-400">Leave blank to use main image</p>
-                      {newsFormData.thumbnailUrl && (
-                        <div className="mt-2 relative h-36 w-full rounded-xl overflow-hidden border border-gray-200">
-                          <img src={proxyImageUrl(newsFormData.thumbnailUrl)} alt="Thumbnail preview" className="w-full h-full object-cover" />
-                        </div>
+                      <input
+                        id="reporter-facebook-url"
+                        type="text"
+                        inputMode="url"
+                        value={newsFormData.facebookUrl}
+                        onChange={(e) => setNewsFormData({ ...newsFormData, facebookUrl: e.target.value })}
+                        onBlur={(e) => {
+                          const norm = normalizeFacebookVideoUrl(e.target.value)
+                          if (norm && norm !== e.target.value) {
+                            setNewsFormData((prev) => ({ ...prev, facebookUrl: norm }))
+                          }
+                        }}
+                        placeholder="https://www.facebook.com/.../videos/... or /reel/..."
+                        className="w-full h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                      />
+                      {newsFormData.facebookUrl?.trim() && !normalizeFacebookVideoUrl(newsFormData.facebookUrl) ? (
+                        <p className="text-[11px] text-red-500 font-medium">Enter a valid facebook.com (/videos/, /watch, /reel/, /share/) or fb.watch URL</p>
+                      ) : (
+                        <p className="text-[11px] text-gray-400">Paste a Facebook Video, Reel, or fb.watch URL</p>
                       )}
                     </div>
+                  </div>
+
+                  {/* Thumbnail Image */}
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block">
+                      Thumbnail Image
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="url"
+                        value={newsFormData.thumbnailUrl}
+                        onChange={(e) => setNewsFormData({ ...newsFormData, thumbnailUrl: e.target.value })}
+                        placeholder="https://thumbnail-url.jpg"
+                        className="flex-1 h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                      />
+                      <label className="cursor-pointer shrink-0">
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0]
+                            if (file) {
+                              try {
+                                const compressed = await compressImage(file, 300, 800)
+                                setNewsFormData(prev => ({ ...prev, thumbnailUrl: compressed }))
+                              } catch (err) {
+                                alert('Failed to process image: ' + err.message)
+                              }
+                            }
+                          }}
+                        />
+                        <span className="inline-flex items-center h-11 px-4 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 rounded-xl text-xs font-semibold shadow-xs transition-colors cursor-pointer">
+                          <Upload className="w-3.5 h-3.5 mr-1.5" /> Upload
+                        </span>
+                      </label>
+                    </div>
+                    <p className="text-[11px] text-gray-400">Leave blank to use main image</p>
+                    {newsFormData.thumbnailUrl && (
+                      <div className="mt-2 relative h-36 w-full rounded-xl overflow-hidden border border-gray-200">
+                        <img src={proxyImageUrl(newsFormData.thumbnailUrl)} alt="Thumbnail preview" className="w-full h-full object-cover" />
+                      </div>
+                    )}
                   </div>
 
                   {/* Author Name & Tags */}

@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { getDb } from '@/lib/firebaseAdmin'
 import { getCurrentUser, hasRole, ROLES, isSuperAdmin } from '@/lib/auth'
 import { translateText } from '@/lib/translation'
+import { resolveFacebookShareUrl } from '@/lib/facebook'
 
 export async function GET(request, { params }) {
     const db = getDb();
@@ -76,6 +77,12 @@ export async function PUT(request, { params }) {
 
         // Prepare update data
         const updateData = { ...body, updatedAt: new Date().toISOString() }
+
+        if (body.facebookUrl !== undefined) {
+            updateData.facebookUrl = body.facebookUrl
+                ? ((await resolveFacebookShareUrl(body.facebookUrl)) || '')
+                : ''
+        }
 
         // Auto-translate if title or content is provided as a string
         if (body.title && typeof body.title === 'string') {

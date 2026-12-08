@@ -220,7 +220,7 @@ const NewsBox = ({ item, onClick, language }) => {
         )}
       </div>
       <div className="p-5 md:p-4">
-        <h3 className="font-heading font-black text-2xl md:text-lg md:font-extrabold leading-[1.2] line-clamp-3 md:line-clamp-2 group-hover:text-red-600 transition-colors tracking-tight text-gray-900">
+        <h3 className="font-heading font-black text-2xl md:text-lg md:font-extrabold leading-[1.42] line-clamp-3 md:line-clamp-2 group-hover:text-red-600 transition-colors tracking-normal text-gray-900">
           {title}
         </h3>
         <div className="mt-4 md:mt-3 flex items-center justify-between">
@@ -435,9 +435,11 @@ const StickyAdWidget = ({ settings, t, onClick }) => {
 const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData }) => {
   const { t, language } = useLanguage()
   const [currentAdIndex, setCurrentAdIndex] = useState(0)
+  const [featuredSlide, setFeaturedSlide] = useState(0)
+  const featuredScrollRef = useRef(null)
 
   // Desktop hero = the screen height left under the header (header ad included),
-  // so the 5 featured stories fit without scrolling on any desktop size.
+  // so the 5 featured stories and A4 sidebar fit without clipping or awkward gaps.
   const heroRowRef = useRef(null)
   const [heroHeight, setHeroHeight] = useState(0)
   useEffect(() => {
@@ -445,7 +447,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
       const el = heroRowRef.current
       if (!el || window.innerWidth < 1024) return
       const top = el.getBoundingClientRect().top + window.scrollY
-      const h = Math.round(Math.min(820, Math.max(600, window.innerHeight - top - 16)))
+      const h = Math.round(Math.min(860, Math.max(660, window.innerHeight - top - 16)))
       setHeroHeight((prev) => (Math.abs(prev - h) > 2 ? h : prev))
     }
     measure()
@@ -896,33 +898,91 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
       <div className="lg:hidden space-y-6 mb-10 pt-5">
         {/* Mobile Featured Carousel / Hero */}
         <div className="px-4">
-          <div className="mag-section-header mb-4">
-            <h2 className="text-2xl font-heading font-black tracking-tight flex items-center gap-2 leading-tight">
-              <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse"></span>
+          <div className="mag-section-header mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-2xl font-heading font-black tracking-normal flex items-center gap-2 leading-[1.35]">
+              <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse shrink-0"></span>
               {t('featured') || 'Featured News'}
             </h2>
+            {cleanMainNews.slice(0, 5).length > 1 && (
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gray-900/10 backdrop-blur-md border border-gray-900/10 shadow-sm shrink-0">
+                <div className="flex items-center gap-1">
+                  {cleanMainNews.slice(0, 5).map((_, dotIdx) => (
+                    <button
+                      key={dotIdx}
+                      type="button"
+                      aria-label={`Slide ${dotIdx + 1}`}
+                      onClick={() => {
+                        const el = featuredScrollRef.current
+                        if (!el) return
+                        const step = el.scrollWidth / Math.max(1, cleanMainNews.slice(0, 5).length)
+                        el.scrollTo({ left: Math.round(step * dotIdx), behavior: 'smooth' })
+                        setFeaturedSlide(dotIdx)
+                      }}
+                      className={`h-1 rounded-full transition-all duration-300 ${
+                        dotIdx === featuredSlide ? 'w-3.5 bg-red-600' : 'w-1.5 bg-gray-400/70'
+                      }`}
+                    />
+                  ))}
+                </div>
+                <span className="text-[10px] font-bold text-gray-600 tabular-nums pl-0.5 flex items-center">
+                  {featuredSlide + 1}/{cleanMainNews.slice(0, 5).length}
+                  <ChevronRight className="w-3 h-3 ml-0.5 opacity-70" />
+                </span>
+              </div>
+            )}
           </div>
 
-          <div className="flex overflow-x-auto pb-4 snap-x snap-mandatory scrollbar-hide -mx-4 px-0">
+          <div
+            ref={featuredScrollRef}
+            onScroll={(e) => {
+              const el = e.currentTarget
+              const count = cleanMainNews.slice(0, 5).length
+              if (!count || !el.scrollWidth) return
+              const step = el.scrollWidth / count
+              const nextIdx = Math.min(count - 1, Math.max(0, Math.round(el.scrollLeft / step)))
+              if (nextIdx !== featuredSlide) setFeaturedSlide(nextIdx)
+            }}
+            className="flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory scrollbar-hide -mx-4 px-4"
+          >
             {cleanMainNews.slice(0, 5).map((item, idx) => (
               <div
                 key={item.id}
                 onClick={() => handleNewsClick(item)}
-                className="relative w-full flex-shrink-0 min-w-full sm:min-w-[340px] h-[75dvh] sm:h-auto sm:aspect-square rounded-none sm:rounded-[32px] overflow-hidden cursor-pointer snap-center shadow-lg border-y sm:border border-gray-100"
+                className="relative w-[90%] sm:w-[360px] flex-shrink-0 rounded-2xl overflow-hidden cursor-pointer snap-center shadow-lg border border-gray-200/70 bg-[#0d111a] flex flex-col"
               >
-                <Image
-                  src={proxyImageUrl(resolveNewsImage(item))}
-                  alt={getLocalizedText(item.title, language) || 'News Image'}
-                  fill
-                  className="object-cover w-full h-full"
-                  onError={fallbackNewsImage}
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-black/10"></div>
-                <div className="absolute bottom-0 left-0 p-6 w-full">
-                  <Badge className="bg-red-600 text-white border-none mb-4 px-4 py-1.5 font-black uppercase text-[10px] tracking-[0.2em] shadow-xl">
+                {/* Full uncropped picture container: blurred copy fills sides, crisp full image on top */}
+                <div className="relative w-full aspect-[4/3] bg-[#0b0e16] overflow-hidden shrink-0">
+                  <Image
+                    src={proxyImageUrl(resolveNewsImage(item))}
+                    alt=""
+                    aria-hidden="true"
+                    fill
+                    sizes="(max-width: 640px) 92vw, 360px"
+                    className="object-cover scale-110 blur-xl opacity-60 brightness-75 pointer-events-none"
+                    onError={fallbackNewsImage}
+                  />
+                  <Image
+                    src={proxyImageUrl(resolveNewsImage(item))}
+                    alt={getLocalizedText(item.title, language) || 'News Image'}
+                    fill
+                    sizes="(max-width: 640px) 92vw, 360px"
+                    className="object-contain w-full h-full"
+                    onError={fallbackNewsImage}
+                  />
+                  <Badge className="absolute top-3 left-3 bg-red-600 text-white border-none px-3 py-1 font-black uppercase text-[10px] tracking-[0.15em] shadow-md z-10">
                     {idx === 0 ? (t('topStory') || 'Top Story') : (getTranslatedCategory(item.category, t, language) || 'Featured')}
                   </Badge>
-                  <h3 className="text-2xl font-heading font-black text-white leading-tight drop-shadow-2xl">
+                  {cleanMainNews.slice(0, 5).length > 1 && (
+                    <div className="absolute bottom-2.5 right-2.5 z-10 px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-white text-[10px] font-semibold flex items-center gap-1 shadow-sm pointer-events-none">
+                      <span>{idx + 1}/{cleanMainNews.slice(0, 5).length}</span>
+                      <ChevronRight className="w-3 h-3 opacity-85" />
+                    </div>
+                  )}
+                </div>
+
+                {/* Clean headline footer below the photo so nothing trims or covers the graphic */}
+                <div className="p-4 bg-gradient-to-b from-[#131824] to-[#0a0d14] flex-1 flex flex-col justify-between">
+                  <h3 className="text-[17px] font-heading font-black text-white leading-[1.45] tracking-normal line-clamp-2">
                     {getLocalizedText(item.title, language)}
                   </h3>
                   <SafeDate
@@ -930,7 +990,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                     format="long"
                     showClock={true}
                     clockClassName="w-3.5 h-3.5 text-red-500"
-                    className="mt-4 flex items-center gap-2 text-gray-300 text-xs font-bold"
+                    className="mt-2.5 flex items-center gap-2 text-gray-300 text-xs font-bold"
                   />
                 </div>
               </div>
@@ -938,16 +998,16 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
           </div>
         </div>
 
-        {/* Mobile Ads Block 1 - Rotating Sidebar Ads */}
-        <div className="px-4">
+        {/* Mobile Ads Block 1 - A4 Portrait Rotating Sidebar Ads */}
+        <div className="px-4 flex justify-center">
           {sidebarAdSettings?.enabled && sidebarAdSettings.items?.length > 0 ? (() => {
             const mItems = sidebarAdSettings.items
             const mIdx = currentAdIndex % mItems.length
             const mAd = mItems[mIdx]
             const mImgSrc = proxyImageUrl(mAd?.imageUrl || '/placeholder-news.svg')
             return (
-              <Card className="overflow-hidden border border-gray-100 shadow-md cursor-pointer rounded-2xl" onClick={() => { if (mAd?.destinationUrl) window.open(mAd.destinationUrl, '_blank') }}>
-                <CardContent className="p-0 aspect-[4/3] relative bg-[#0f111a]">
+              <Card className="w-full max-w-[380px] overflow-hidden border border-gray-100 shadow-md cursor-pointer rounded-2xl" onClick={() => { if (mAd?.destinationUrl) window.open(mAd.destinationUrl, '_blank') }}>
+                <CardContent className="p-0 aspect-[210/297] relative bg-[#0f111a]">
                   <Image
                     src={mImgSrc}
                     alt=""
@@ -960,6 +1020,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                     src={mImgSrc}
                     alt="Advertisement"
                     fill
+                    sizes="(max-width: 640px) 92vw, 380px"
                     className="object-contain p-1 transition-opacity duration-700"
                     onError={fallbackNewsImage}
                   />
@@ -973,34 +1034,6 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               </Card>
             )
           })() : null}
-        </div>
-
-        {/* Mobile Today's E-Paper Card */}
-        <div className="px-4">
-          <div
-            className="border border-gray-100 bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-shadow cursor-pointer group"
-            onClick={() => setCurrentView('enewspaper')}
-          >
-            <div className="p-4 pb-2 relative z-10 bg-white">
-              <h3 className="font-black text-lg text-gray-900">{t('todaysEpaper') || "Today's E-Paper"}</h3>
-              <p className="text-xs text-gray-500 mt-0.5">{t('readLatestEdition') || 'Read the latest edition'}</p>
-            </div>
-            <div className="relative w-full overflow-hidden flex justify-center items-center bg-gray-50/50" style={{ height: '320px' }}>
-              <Image 
-                src="/star_news_epaper.jpg" 
-                alt="Star News India E-Paper" 
-                fill
-                className="object-contain group-hover:scale-105 transition-transform duration-500 p-2" 
-                priority={false}
-              />
-            </div>
-            <button
-              className="w-full mt-0 bg-[#0f111a] hover:bg-red-600 text-white text-sm font-bold py-3.5 px-4 transition-colors flex items-center justify-between relative z-10 shadow-lg"
-            >
-              <span>{t('readEpaper') || 'Read E-Paper'}</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
         </div>
 
         <div className="mt-8 mb-6">
@@ -1059,9 +1092,8 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
       {/* --- DESKTOP VIEW (News Portal Style) --- */}
       <div className="hidden lg:block max-w-[1340px] mx-auto px-6 mb-8">
 
-        {/* HERO ROW: exactly the screen height left under the header, so all 5 featured
-            stories (and the sidebar) are visible without scrolling and nothing is left empty */}
-        <div ref={heroRowRef} className="grid grid-cols-12 gap-5" style={{ height: heroHeight ? `${heroHeight}px` : 'max(600px, calc(100vh - 300px))' }}>
+        {/* HERO ROW: matches screen height cleanly with A4 ad + Weather sidebar */}
+        <div ref={heroRowRef} className="grid grid-cols-12 gap-5" style={{ height: heroHeight ? `${heroHeight}px` : 'max(660px, calc(100vh - 280px))' }}>
 
           {/* LEFT: 2 big featured stories side by side (the old single hero split in two).
               Height follows the screen so the whole hero row is visible on any desktop. */}
@@ -1091,7 +1123,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                       <Badge className="bg-white/20 backdrop-blur-sm text-white border-none text-[10px] font-bold uppercase px-2.5 py-1 rounded-sm">{getTranslatedCategory(item.category, t, language)}</Badge>
                     )}
                   </div>
-                  <h2 className="text-white text-xl xl:text-[26px] font-black leading-[1.2] mb-2 line-clamp-2 group-hover:text-red-100 transition-colors drop-shadow-xl">
+                  <h2 className="text-white text-xl xl:text-[26px] font-black leading-[1.38] tracking-normal mb-2 line-clamp-2 group-hover:text-red-100 transition-colors drop-shadow-xl">
                     {getLocalizedText(item.title, language)}
                   </h2>
                   <SafeDate
@@ -1130,7 +1162,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                   </div>
                 </div>
                 <div className="px-3.5 py-2.5 bg-white shrink-0">
-                  <h3 className="text-[14px] font-extrabold leading-[1.3] text-gray-900 group-hover:text-red-600 transition-colors line-clamp-2">
+                  <h3 className="text-[14px] font-extrabold leading-[1.42] text-gray-900 group-hover:text-red-600 transition-colors line-clamp-2">
                     {getLocalizedText(item.title, language)}
                   </h3>
                   <SafeDate
@@ -1145,9 +1177,9 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
             ))}
           </div>
 
-          {/* RIGHT SIDEBAR: Tall Rotating Ad + E-Paper + Compact Weather */}
+          {/* RIGHT SIDEBAR: A4 Portrait Rotating Ad + Compact Weather */}
           <div className="col-span-3 flex flex-col gap-3 h-full min-h-0">
-            {/* Tall rotating sidebar ad — ambient backdrop + crisp contain fit for portrait & landscape creatives */}
+            {/* A4 Rotating Sidebar Ad (210:297 ratio on desktop) */}
             {sidebarAdSettings?.enabled && sidebarAdSettings?.items?.length > 0 && (() => {
               const items = sidebarAdSettings.items
               const activeIdx = currentAdIndex % items.length
@@ -1155,7 +1187,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               const adImageSrc = proxyImageUrl(activeAd?.imageUrl || '/placeholder-news.svg')
               return (
                 <div
-                  className="relative overflow-hidden cursor-pointer bg-[#0f111a] flex-1 min-h-[160px] rounded-xl shadow-sm group"
+                  className="relative overflow-hidden cursor-pointer bg-[#0f111a] w-full aspect-[210/297] shrink-0 rounded-xl shadow-sm group"
                   onClick={() => {
                     if (activeAd?.destinationUrl) window.open(activeAd.destinationUrl, '_blank')
                   }}
@@ -1173,7 +1205,8 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                     src={adImageSrc}
                     alt="Advertisement"
                     fill
-                    className="object-contain p-1.5 transition-opacity duration-700"
+                    sizes="320px"
+                    className="object-contain p-1 transition-opacity duration-700"
                     onError={fallbackNewsImage}
                   />
                   <Badge className="absolute top-2.5 right-2.5 bg-black/60 text-white text-[9px] px-1.5 py-0.5 border-none rounded-sm backdrop-blur-sm z-10">
@@ -1199,20 +1232,8 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               )
             })()}
 
-            {/* Today's E-Paper widget — compact row so the sidebar fits the hero height */}
-            <div className="border border-gray-100 bg-white rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow cursor-pointer group shrink-0 flex items-center gap-3 p-2.5" onClick={() => setCurrentView('enewspaper')}>
-              <div className="relative w-[58px] h-[76px] shrink-0 rounded-md overflow-hidden bg-gray-50 ring-1 ring-black/5">
-                <Image src="/star_news_epaper.jpg" alt="Star News India E-Paper" fill sizes="60px" className="object-cover object-top group-hover:scale-105 transition-transform duration-500" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <h3 className="font-black text-[15px] text-gray-900 leading-tight">{t('todaysEpaper') || "Today's E-Paper"}</h3>
-                <p className="text-[11px] text-gray-500 mt-0.5 line-clamp-1">{t('readLatestEdition') || 'Read the latest edition'}</p>
-                <span className="mt-1.5 inline-flex items-center gap-1 text-[12px] font-bold text-red-600 group-hover:gap-1.5 transition-all">{t('readEpaper') || 'Read E-Paper'} <ChevronRight className="w-3.5 h-3.5" /></span>
-              </div>
-            </div>
-
-            {/* Compact Weather widget matching upper-ad box height */}
-            <WeatherWidget compact className="rounded-xl shadow-lg p-3.5 mb-0 w-full shrink-0" />
+            {/* Weather widget fills remaining sidebar height cleanly */}
+            <WeatherWidget compact className="rounded-xl shadow-lg p-3.5 mb-0 w-full flex-1 min-h-0" />
           </div>
         </div>
 

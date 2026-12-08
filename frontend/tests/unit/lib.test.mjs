@@ -1,6 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { extractYouTubeId, youtubeIdFromThumbnail } from '../../lib/youtube.js'
+import {
+  normalizeFacebookVideoUrl,
+  isFacebookReel,
+  getFacebookEmbedUrl,
+  resolveFacebookShareUrl,
+} from '../../lib/facebook.js'
 import { getCache, setCache, purgeCache, invalidateCache } from '../../lib/cache.js'
 import { rateLimit } from '../../lib/rateLimit.js'
 import { getProxiedImageUrl } from '../../lib/imageProxy.js'
@@ -102,4 +108,101 @@ test('isLocalizedComplete rejects identical fallback objects and accepts transla
   assert.equal(isLocalizedComplete({ en: 'Same text for every field', hi: 'Same text for every field', mr: 'Same text for every field' }), false)
   assert.equal(isLocalizedComplete({ en: 'Hello news headline', hi: 'नमस्ते समाचार शीर्षक', mr: 'नमस्कार बातम्यांचे शीर्षक' }), true)
   assert.deepEqual(normalizeLocalized('खबर'), { en: '', hi: 'खबर', mr: '' })
+})
+
+// ---------- Facebook ----------
+test('normalizeFacebookVideoUrl accepts & normalizes supported Facebook video URLs', () => {
+  assert.equal(
+    normalizeFacebookVideoUrl('  http://www.facebook.com/StarNews/videos/1234567890/?fbclid=IwAR123  '),
+    'https://www.facebook.com/StarNews/videos/1234567890/'
+  )
+  assert.equal(
+    normalizeFacebookVideoUrl('facebook.com/watch/?v=987654321'),
+    'https://facebook.com/watch/?v=987654321'
+  )
+  assert.equal(
+    normalizeFacebookVideoUrl('https://m.facebook.com/reel/555666777/'),
+    'https://m.facebook.com/reel/555666777/'
+  )
+  assert.equal(
+    normalizeFacebookVideoUrl('https://web.facebook.com/share/v/1AbCdEfG/'),
+    'https://web.facebook.com/share/v/1AbCdEfG/'
+  )
+  assert.equal(
+    normalizeFacebookVideoUrl('https://www.facebook.com/share/r/1XyZ987/'),
+    'https://www.facebook.com/share/r/1XyZ987/'
+  )
+  assert.equal(
+    normalizeFacebookVideoUrl('http://fb.watch/abc123XYZ/'),
+    'https://fb.watch/abc123XYZ/'
+  )
+})
+
+test('normalizeFacebookVideoUrl rejects non-Facebook and non-video URLs', () => {
+  for (const u of [
+    null,
+    undefined,
+    '',
+    '   ',
+    'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    'https://vimeo.com/123456',
+    'https://facebook.com.evil.com/videos/123',
+    'https://notfacebook.com/reel/123',
+    'https://www.facebook.com/StarNews',
+    'https://www.facebook.com/StarNews/posts/123456',
+    'https://www.facebook.com/watch/',
+    'https://fb.watch/',
+    'javascript:alert(1)',
+  ]) {
+    assert.equal(normalizeFacebookVideoUrl(u), null, String(u))
+  }
+})
+
+test('isFacebookReel identifies reels and share/r URLs only', () => {
+  assert.equal(isFacebookReel('https://www.facebook.com/reel/123456789'), true)
+  assert.equal(isFacebookReel('https://m.facebook.com/share/r/1AbCdEf/'), true)
+  assert.equal(isFacebookReel('https://www.facebook.com/StarNews/videos/123456789/'), false)
+  assert.equal(isFacebookReel('https://www.facebook.com/watch/?v=123456789'), false)
+  assert.equal(isFacebookReel('https://www.facebook.com/share/v/1AbCdEf/'), false)
+  assert.equal(isFacebookReel('https://fb.watch/abc123/'), false)
+  assert.equal(isFacebookReel('https://youtube.com/reel/123'), false)
+})
+
+test('getFacebookEmbedUrl builds plugin embed URL or returns null for invalid URLs', () => {
+  const src = 'https://www.facebook.com/StarNews/videos/123456789/'
+  assert.equal(
+    getFacebookEmbedUrl('  http://www.facebook.com/StarNews/videos/123456789/  '),
+    `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(src)}&show_text=false&width=560`
+  )
+  assert.equal(getFacebookEmbedUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), null)
+  assert.equal(getFacebookEmbedUrl(''), null)
+})
+
+test('resolveFacebookShareUrl returns normalized non-share URL immediately and falls back on fetch failure', async () => {
+  const direct = 'https://www.facebook.com/reel/11223344/'
+  assert.equal(await resolveFacebookShareUrl(direct), direct)
+  assert.equal(await resolveFacebookShareUrl('https://vimeo.com/123'), null)
+
+  const originalFetch = globalThis.fetch
+  try {
+    globalThis.fetch = async () => ({
+      ok: true,
+      url: 'https://www.facebook.com/StarNews/videos/999888777/?fbclid=abc',
+      body: { cancel: async () => {} },
+    })
+    assert.equal(
+      await resolveFacebookShareUrl('http://fb.watch/short123/'),
+      'https://www.facebook.com/StarNews/videos/999888777/'
+    )
+
+    globalThis.fetch = async () => {
+      throw new Error('network down')
+    }
+    assert.equal(
+      await resolveFacebookShareUrl('http://fb.watch/short123/'),
+      'https://fb.watch/short123/'
+    )
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })

@@ -3,6 +3,7 @@ import { requireSuperAdmin } from '@/lib/auth';
 import { enforceFeaturedLimit } from '@/lib/featured';
 import { NextResponse } from 'next/server';
 import { translateText } from '@/lib/translation';
+import { resolveFacebookShareUrl } from '@/lib/facebook';
 import { purgeCache, getCache, setCache } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
@@ -67,7 +68,7 @@ export async function POST(request) {
             return NextResponse.json({ error: authResult.error }, { status: authResult.status });
         }
         const body = await request.json();
-        const { title, content, categoryId, category, city, mainImage, galleryImages, videoUrl, youtubeUrl, tags, metaDescription, featured, showOnHome, authorName, thumbnailUrl, thumbnails } = body;
+        const { title, content, categoryId, category, city, mainImage, galleryImages, videoUrl, youtubeUrl, facebookUrl, tags, metaDescription, featured, showOnHome, authorName, thumbnailUrl, thumbnails } = body;
 
         if (!title || !content) {
             return NextResponse.json({ error: 'Title and content are required' }, { status: 400 });
@@ -87,6 +88,7 @@ export async function POST(request) {
         const translatedTitle = typeof title === 'string' ? await translateText(title) : title;
         const translatedContent = typeof content === 'string' ? await translateText(content) : content;
         const translatedMeta = metaDescription && typeof metaDescription === 'string' ? await translateText(metaDescription) : (metaDescription || '');
+        const resolvedFacebookUrl = facebookUrl ? ((await resolveFacebookShareUrl(facebookUrl)) || '') : '';
 
         const newArticle = {
             title: translatedTitle,
@@ -98,6 +100,7 @@ export async function POST(request) {
             galleryImages: galleryImages || [],
             videoUrl: videoUrl || youtubeUrl || '',
             youtubeUrl: youtubeUrl || videoUrl || '',
+            facebookUrl: resolvedFacebookUrl,
             tags: tags || [],
             metaDescription: translatedMeta,
             thumbnailUrl: thumbnailUrl || mainImage || '',

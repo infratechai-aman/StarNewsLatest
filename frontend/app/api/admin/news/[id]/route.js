@@ -3,6 +3,7 @@ import { requireSuperAdmin } from '@/lib/auth';
 import { enforceFeaturedLimit } from '@/lib/featured';
 import { NextResponse } from 'next/server';
 import { translateText } from '@/lib/translation';
+import { resolveFacebookShareUrl } from '@/lib/facebook';
 import { purgeCache } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic';
 // Whitelist of allowed fields for news updates
 const ALLOWED_NEWS_FIELDS = [
     'title', 'content', 'categoryId', 'category', 'city',
-    'mainImage', 'galleryImages', 'videoUrl', 'youtubeUrl',
+    'mainImage', 'galleryImages', 'videoUrl', 'youtubeUrl', 'facebookUrl',
     'tags', 'metaDescription', 'authorName', 'thumbnailUrl',
     'featured', 'approvalStatus', 'active', 'genre',
     'showOnHome', 'publishedAt', 'thumbnails'
@@ -42,6 +43,12 @@ export async function PUT(request, { params }) {
         // Whitelist fields to prevent mass assignment
         const updateData = sanitizeBody(body, ALLOWED_NEWS_FIELDS);
         updateData.updatedAt = new Date().toISOString();
+
+        if (updateData.facebookUrl !== undefined) {
+            updateData.facebookUrl = updateData.facebookUrl
+                ? ((await resolveFacebookShareUrl(updateData.facebookUrl)) || '')
+                : '';
+        }
 
         const docRef = db.collection('news_articles').doc(id);
         const doc = await docRef.get();

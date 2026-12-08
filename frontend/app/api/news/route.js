@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { getDb } from '@/lib/firebaseAdmin'
 import { getCurrentUser, hasRole, ROLES } from '@/lib/auth'
 import { translateText } from '@/lib/translation'
+import { resolveFacebookShareUrl } from '@/lib/facebook'
 import { getCache, setCache, purgeCache } from '@/lib/cache'
 
 export async function GET(request) {
@@ -197,7 +198,7 @@ export async function POST(request) {
         }
 
         const body = await request.json()
-        const { title, content, categoryId, city, mainImage, galleryImages, videoUrl, youtubeUrl, tags, metaDescription, status, genre } = body
+        const { title, content, categoryId, city, mainImage, galleryImages, videoUrl, youtubeUrl, facebookUrl, tags, metaDescription, status, genre } = body
 
         if (!title || !content || !categoryId) {
             return NextResponse.json({ error: 'Title, content and category required' }, { status: 400 })
@@ -222,6 +223,10 @@ export async function POST(request) {
             ? await translateText(metaDescription)
             : (metaDescription || '');
 
+        const resolvedFacebookUrl = facebookUrl
+            ? ((await resolveFacebookShareUrl(facebookUrl)) || '')
+            : ''
+
         // Fetch Category Name for denormalization
         const catDoc = await db.collection('news_categories').doc(categoryId).get()
         const categoryName = catDoc.exists ? catDoc.data().name : ''
@@ -237,6 +242,7 @@ export async function POST(request) {
             galleryImages: galleryImages || [],
             videoUrl,
             youtubeUrl,
+            facebookUrl: resolvedFacebookUrl,
             tags: tags || [],
             metaDescription: translatedMeta,
             authorId: user.userId,

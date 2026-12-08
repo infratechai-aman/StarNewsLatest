@@ -57,6 +57,7 @@ async function fetchInitialNews() {
         galleryImages: data.galleryImages || [],
         images: data.images || [],
         youtubeUrl: data.youtubeUrl || data.videoUrl || '',
+        facebookUrl: data.facebookUrl || '',
         featured: data.featured || false,
         views: data.views || 0,
         publishedAt,

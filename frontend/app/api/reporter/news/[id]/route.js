@@ -3,6 +3,7 @@ import { requireReporterOrAdmin, isSuperAdmin } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import { purgeCache } from '@/lib/cache';
 import { translateText } from '@/lib/translation';
+import { resolveFacebookShareUrl } from '@/lib/facebook';
 
 const purgeNewsCaches = () => { ['news_', 'admin_news_list_', 'admin_pending', 'admin_stats', 'admin_reporters_with_stats'].forEach(k => purgeCache(k)); };
 
@@ -10,7 +11,7 @@ const purgeNewsCaches = () => { ['news_', 'admin_news_list_', 'admin_pending', '
 // Whitelist of allowed fields for reporter news updates
 const ALLOWED_UPDATE_FIELDS = [
     'title', 'content', 'categoryId', 'category', 'city',
-    'mainImage', 'galleryImages', 'videoUrl', 'youtubeUrl',
+    'mainImage', 'galleryImages', 'videoUrl', 'youtubeUrl', 'facebookUrl',
     'tags', 'metaDescription', 'authorName', 'thumbnailUrl', 'featured'
 ];
 
@@ -81,6 +82,12 @@ export async function PUT(request, { params }) {
             if (body[field] !== undefined) {
                 updateData[field] = body[field];
             }
+        }
+
+        if (updateData.facebookUrl !== undefined) {
+            updateData.facebookUrl = updateData.facebookUrl
+                ? ((await resolveFacebookShareUrl(updateData.facebookUrl)) || '')
+                : '';
         }
 
         // Ensure title, content, and metaDescription stay translated across EN/HI/MR

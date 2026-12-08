@@ -14,6 +14,7 @@ import DOMPurify from 'dompurify'
 import { formatArticleHtml, stripMarkdown, repairGluedText } from '@/lib/articleFormat'
 import { proxyImageUrl } from '@/lib/imageProxy'
 import { extractYouTubeId } from '@/lib/youtube'
+import { getFacebookEmbedUrl, isFacebookReel } from '@/lib/facebook'
 import { translateToTarget } from '@/lib/translation'
 import ReadingProgress from './ReadingProgress'
 
@@ -329,6 +330,12 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
   const content = dynamicContent || getLocalizedHtml(activeArticle.content, language)
   const summary = dynamicSummary || getLocalizedText(activeArticle.metaDescription || activeArticle.shortDescription || activeArticle.summary, language)
 
+  const ytVideoId = extractYouTubeId(activeArticle.youtubeUrl) || extractYouTubeId(activeArticle.videoUrl)
+  const fbMatchedUrl = [activeArticle.facebookUrl, activeArticle.videoUrl, activeArticle.youtubeUrl].find((u) => Boolean(getFacebookEmbedUrl(u))) || ''
+  const fbEmbedUrl = fbMatchedUrl ? getFacebookEmbedUrl(fbMatchedUrl) : null
+  const fbIsReel = fbMatchedUrl ? isFacebookReel(fbMatchedUrl) : false
+  const hasTopVideo = Boolean(ytVideoId || fbEmbedUrl)
+
   // Get related news - use API data if available, otherwise fallback to static
   const relatedNews = relatedNewsFromApi
   const sidebarLatest = latestNews.slice(0, 5)
@@ -390,7 +397,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
         {/* Main Article Content */}
         <article className="lg:col-span-8 space-y-5 sm:space-y-6 select-none w-full min-w-0 overflow-hidden" onContextMenu={(e) => e.preventDefault()}>
           {/* Header Section */}
-          <div className="space-y-3 sm:space-y-4 w-full min-w-0">
+          <div className="space-y-4 sm:space-y-5 w-full min-w-0">
             <div className="flex items-center justify-between flex-wrap gap-3">
               <Badge className="bg-red-600 hover:bg-red-700 text-white px-3.5 py-1 font-bold uppercase text-[11px] border-none rounded-full shrink-0 shadow-sm">
                 {category}
@@ -425,19 +432,19 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
               </div>
             </div>
 
-            <h1 className="text-xl sm:text-2xl md:text-3xl lg:text-[38px] font-black text-gray-900 leading-[1.15] tracking-tight break-words [overflow-wrap:anywhere] w-full">
+            <h1 className="text-xl sm:text-2xl md:text-3xl lg:text-[38px] font-black text-gray-900 leading-[1.45] sm:leading-[1.42] lg:leading-[1.38] tracking-normal break-words [overflow-wrap:anywhere] w-full">
               {title}
             </h1>
             
             {summary && (
-              <p className="text-sm sm:text-base md:text-lg font-medium text-gray-600 leading-snug break-words [overflow-wrap:anywhere] w-full">
+              <p className="text-sm sm:text-base md:text-lg font-medium text-gray-600 leading-[1.6] break-words [overflow-wrap:anywhere] w-full">
                 {stripMarkdown(summary)}
               </p>
             )}
           </div>
 
           {/* Author & Meta */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 sm:py-4 border-y border-gray-200 w-full min-w-0">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-4 sm:py-5 border-y border-gray-200 w-full min-w-0">
             <div className="flex flex-wrap items-center gap-3 sm:gap-5 text-[11px] font-bold text-gray-500 min-w-0">
               {(article.authorName || article.author?.name) && (
                 <div className="flex items-center gap-2 shrink-0">
@@ -489,18 +496,41 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
 
           {/* Visual Content: Video or Image */}
           {(() => {
-            const videoId = extractYouTubeId(activeArticle.youtubeUrl || activeArticle.videoUrl)
-            if (videoId) {
+            if (hasTopVideo) {
               return (
-                <div className="relative w-full max-w-full rounded-xl overflow-hidden shadow-sm min-w-0" style={{ paddingTop: '56.25%' }}>
-                  <iframe
-                    src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&mute=1&loop=1&playlist=${videoId}&rel=0`}
-                    className="absolute top-0 left-0 w-full h-full"
-                    frameBorder="0"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                    referrerPolicy="strict-origin-when-cross-origin"
-                    allowFullScreen
-                  ></iframe>
+                <div className="space-y-4 w-full min-w-0">
+                  {ytVideoId && (
+                    <div className="relative w-full max-w-full rounded-xl overflow-hidden shadow-sm min-w-0" style={{ paddingTop: '56.25%' }}>
+                      <iframe
+                        src={`https://www.youtube-nocookie.com/embed/${ytVideoId}?autoplay=1&mute=1&loop=1&playlist=${ytVideoId}&rel=0`}
+                        className="absolute top-0 left-0 w-full h-full"
+                        frameBorder="0"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        referrerPolicy="strict-origin-when-cross-origin"
+                        allowFullScreen
+                      ></iframe>
+                    </div>
+                  )}
+                  {fbEmbedUrl && (
+                    <div
+                      className={
+                        fbIsReel
+                          ? 'relative w-full max-w-[360px] mx-auto aspect-[9/16] rounded-xl overflow-hidden shadow-sm bg-black'
+                          : 'relative aspect-video w-full rounded-xl overflow-hidden shadow-sm bg-black'
+                      }
+                    >
+                      <iframe
+                        src={fbEmbedUrl}
+                        title={title ? `${title} - Facebook video` : 'Facebook video'}
+                        className="absolute inset-0 w-full h-full border-0"
+                        style={{ border: 'none', overflow: 'hidden' }}
+                        scrolling="no"
+                        frameBorder="0"
+                        allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
+                        allowFullScreen
+                      />
+                    </div>
+                  )}
                 </div>
               )
             }
@@ -534,7 +564,6 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
             fontSizeLevel === 'sm' ? 'text-sm sm:text-base' : fontSizeLevel === 'lg' ? 'text-lg sm:text-xl' : 'text-base sm:text-lg'
           }`}>
             {(() => {
-              const hasTopVideo = Boolean(extractYouTubeId(activeArticle.youtubeUrl || activeArticle.videoUrl))
               const rawGallery = Array.isArray(activeArticle.galleryImages) ? activeArticle.galleryImages : []
               const rawThumbs = Array.isArray(activeArticle.thumbnails) ? activeArticle.thumbnails : []
               const rawImages = Array.isArray(activeArticle.images) ? activeArticle.images : []
@@ -544,7 +573,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
                 ? rawThumbs
                 : []
 
-              // If a YouTube video occupies the top hero slot, keep mainImage visible inside the article body
+              // If a YouTube or Facebook video occupies the top hero slot, keep mainImage visible inside the article body
               const candidateImgs = [
                 ...(hasTopVideo && activeArticle.mainImage ? [activeArticle.mainImage] : []),
                 ...rawGallery,
@@ -768,7 +797,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
                       <span className="text-[10px] font-bold text-red-600 truncate">{getTranslatedCategory(item.category, language)}</span>
                       <span className="text-[10px] text-gray-400 shrink-0">{new Date(item.publishedAt || item.createdAt).toLocaleDateString()}</span>
                     </div>
-                    <h4 className="font-bold text-xs sm:text-sm text-gray-900 group-hover:text-red-600 transition-colors line-clamp-2 leading-snug break-words">
+                    <h4 className="font-bold text-xs sm:text-sm text-gray-900 group-hover:text-red-600 transition-colors line-clamp-2 leading-[1.45] break-words">
                       {getLocalizedText(item.title, language)}
                     </h4>
                   </div>
@@ -805,7 +834,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
                       onError={fallbackToPlaceholder}
                     />
                   </div>
-                  <p className="font-bold text-xs sm:text-sm text-gray-900 group-hover:text-red-600 transition-colors line-clamp-2 leading-snug break-words flex-1 min-w-0">
+                  <p className="font-bold text-xs sm:text-sm text-gray-900 group-hover:text-red-600 transition-colors line-clamp-2 leading-[1.45] break-words flex-1 min-w-0">
                     {getLocalizedText(newsItem.title, language)}
                   </p>
                 </div>

@@ -33,6 +33,7 @@ import { POPULAR_CITIES, INDIAN_CITIES_SORTED } from '@/lib/indianCities'
 import { compressImageFile, formatFileSize } from '@/lib/imageCompress'
 import { getProxiedImageUrl } from '@/lib/imageProxy'
 import { translateText, isLocalizedComplete } from '@/lib/translation'
+import { normalizeFacebookVideoUrl } from '@/lib/facebook'
 
 // News categories
 const NEWS_CATEGORIES = [
@@ -203,7 +204,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
   const [newsForm, setNewsForm] = useState({
     title: '', category: '', city: '', content: '', mainImage: '', metaDescription: '',
     tags: '', genre: 'breaking', featured: false, showOnHome: true,
-    youtubeUrl: '', thumbnails: [], authorName: ''
+    youtubeUrl: '', facebookUrl: '', thumbnails: [], authorName: ''
   })
   const [newThumbInput, setNewThumbInput] = useState('')
 
@@ -1259,13 +1260,17 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
 
   // ===== NEWS CRUD Handlers =====
   const resetNewsForm = () => {
-    setNewsForm({ title: '', category: '', city: '', content: '', mainImage: '', metaDescription: '', tags: '', featured: false, showOnHome: true, videoUrl: '', youtubeUrl: '', mediaItems: [], thumbnailUrl: '', thumbnails: [], galleryImages: [] })
+    setNewsForm({ title: '', category: '', city: '', content: '', mainImage: '', metaDescription: '', tags: '', featured: false, showOnHome: true, videoUrl: '', youtubeUrl: '', facebookUrl: '', mediaItems: [], thumbnailUrl: '', thumbnails: [], galleryImages: [] })
     setEditingNews(null)
   }
 
   const handleSaveNews = async () => {
     if (!newsForm.title || !newsForm.category || !newsForm.content) {
       toast({ title: 'Title, Category, and Content are required', variant: 'destructive' })
+      return
+    }
+    if (newsForm.facebookUrl?.trim() && !normalizeFacebookVideoUrl(newsForm.facebookUrl)) {
+      toast({ title: 'Invalid Facebook Video URL', description: 'Use a valid facebook.com (/videos/, /watch, /reel/, /share/v/, /share/r/) or fb.watch link.', variant: 'destructive' })
       return
     }
     try {
@@ -1354,6 +1359,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
         metaDescription: translatedMeta || '',
         videoUrl: newsForm.youtubeUrl || '',
         youtubeUrl: newsForm.youtubeUrl || '',
+        facebookUrl: newsForm.facebookUrl?.trim() ? (normalizeFacebookVideoUrl(newsForm.facebookUrl) || '') : '',
         thumbnails: uploadedThumbs,
         thumbnailUrl: mainImageUrl || uploadedThumbs[0] || '',
         tags: newsForm.tags ? newsForm.tags.split(',').map(t => t.trim()) : [],
@@ -1397,6 +1403,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
       featured: article.featured || false,
       showOnHome: article.showOnHome !== false,
       youtubeUrl: article.youtubeUrl || article.videoUrl || '',
+      facebookUrl: article.facebookUrl || '',
       thumbnails: [...new Set([...(article.galleryImages || []), ...(article.thumbnails || [])])].filter(Boolean).slice(0, 3),
       authorName: article.authorName || ''
     })
@@ -5866,6 +5873,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                                     city: article.city || '',
                                     mainImage: article.mainImage || '',
                                     youtubeUrl: article.youtubeUrl || article.videoUrl || '',
+                                    facebookUrl: article.facebookUrl || '',
                                     thumbnails: [...new Set([...(article.galleryImages || []), ...(article.thumbnails || [])])].filter(Boolean).slice(0, 3),
                                     thumbnailUrl: article.thumbnailUrl || '',
                                     metaDescription: getTextValue(article.metaDescription),
@@ -6468,7 +6476,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
               />
             </div>
             
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <div className="space-y-3">
                 <Label className="text-sm font-bold text-gray-700">Category * (Mandatory)</Label>
                 <Select value={newsForm.category} onValueChange={(val) => setNewsForm({ ...newsForm, category: val })}>
@@ -6504,14 +6512,37 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <div className="space-y-3">
-                <Label className="text-sm font-bold text-gray-700">YouTube Video URL (optional)</Label>
+                <Label htmlFor="admin-youtube-url" className="text-sm font-bold text-gray-700">YouTube Video URL (optional)</Label>
                 <Input 
+                  id="admin-youtube-url"
                   value={newsForm.youtubeUrl} 
                   onChange={(e) => setNewsForm({ ...newsForm, youtubeUrl: e.target.value })} 
                   placeholder="https://youtube.com/watch?v=..." 
                   className="h-12 bg-gray-50/50 rounded-xl border-gray-200 focus:ring-red-500" 
                 />
+              </div>
+              <div className="space-y-3">
+                <Label htmlFor="admin-facebook-url" className="text-sm font-bold text-gray-700">Facebook Video URL (optional)</Label>
+                <Input 
+                  id="admin-facebook-url"
+                  value={newsForm.facebookUrl} 
+                  onChange={(e) => setNewsForm({ ...newsForm, facebookUrl: e.target.value })} 
+                  onBlur={(e) => {
+                    const norm = normalizeFacebookVideoUrl(e.target.value)
+                    if (norm && norm !== e.target.value) {
+                      setNewsForm((prev) => ({ ...prev, facebookUrl: norm }))
+                    }
+                  }}
+                  placeholder="https://www.facebook.com/.../videos/... or /reel/..." 
+                  className="h-12 bg-gray-50/50 rounded-xl border-gray-200 focus:ring-blue-500" 
+                />
+                {newsForm.facebookUrl?.trim() && !normalizeFacebookVideoUrl(newsForm.facebookUrl) && (
+                  <p className="text-[11px] text-red-500 font-medium">Enter a valid facebook.com (/videos/, /watch, /reel/, /share/) or fb.watch link</p>
+                )}
               </div>
             </div>
 
