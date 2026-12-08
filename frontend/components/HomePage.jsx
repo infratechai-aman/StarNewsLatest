@@ -223,7 +223,7 @@ const NewsBox = ({ item, onClick, language }) => {
         )}
       </div>
       <div className="p-5 md:p-4">
-        <h3 className="font-heading font-black text-2xl md:text-lg md:font-extrabold leading-[1.42] line-clamp-3 md:line-clamp-2 group-hover:text-red-600 transition-colors tracking-normal text-gray-900">
+        <h3 className="font-heading font-black text-2xl md:text-lg md:font-extrabold leading-[1.5] line-clamp-3 md:line-clamp-2 group-hover:text-red-600 transition-colors tracking-[0.004em] text-gray-900">
           {title}
         </h3>
         <div className="mt-4 md:mt-3 flex items-center justify-between">
@@ -912,7 +912,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               <div
                 key={item.id}
                 onClick={() => handleNewsClick(item)}
-                className="relative w-full min-w-full aspect-square sm:w-[340px] sm:min-w-[340px] sm:aspect-square rounded-none sm:rounded-[32px] overflow-hidden cursor-pointer snap-center shadow-lg border-y sm:border border-gray-100 bg-[#0b0e16]"
+                className="relative w-full min-w-full aspect-square sm:w-[340px] sm:min-w-[340px] sm:aspect-square rounded-none sm:rounded-[32px] overflow-hidden cursor-pointer snap-center shadow-lg border-y-2 border-gray-200/80 sm:border-[3px] sm:border-gray-100 sm:ring-1 sm:ring-gray-200/90 bg-[#0b0e16]"
               >
                 {/* Whole uncropped picture fitted inside square card; leftover space blurred */}
                 <FittedNewsImage
@@ -933,7 +933,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                   <Badge className="bg-red-600 text-white border-none mb-2 sm:mb-3 px-3 sm:px-4 py-1 sm:py-1.5 font-black uppercase text-[10px] tracking-[0.2em] shadow-xl">
                     {idx === 0 ? (t('topStory') || 'Top Story') : (getTranslatedCategory(item.category, t, language) || 'Featured')}
                   </Badge>
-                  <h3 className="text-xl sm:text-2xl font-heading font-black text-white leading-[1.35] tracking-normal line-clamp-3 drop-shadow-2xl">
+                  <h3 className="text-xl sm:text-2xl font-heading font-black text-white leading-[1.46] tracking-[0.005em] line-clamp-3 drop-shadow-2xl">
                     {getLocalizedText(item.title, language)}
                   </h3>
                   <SafeDate
@@ -1053,7 +1053,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               <div
                 key={item.id}
                 onClick={() => handleNewsClick(item)}
-                className="relative h-full overflow-hidden cursor-pointer group bg-[#0f111a] rounded-xl shadow-md"
+                className="relative h-full overflow-hidden cursor-pointer group bg-[#0f111a] rounded-2xl border-[3px] border-gray-100 ring-1 ring-gray-200/90 hover:ring-red-200/80 shadow-sm transition-all duration-300"
               >
                 {/* Whole poster visible (news photos here are often text posters); blurred copy fills the sides */}
                 <FittedNewsImage
@@ -1073,7 +1073,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                       <Badge className="bg-white/20 backdrop-blur-sm text-white border-none text-[10px] font-bold uppercase px-2.5 py-1 rounded-sm">{getTranslatedCategory(item.category, t, language)}</Badge>
                     )}
                   </div>
-                  <h2 className="text-white text-xl xl:text-[26px] font-black leading-[1.38] tracking-normal mb-2 line-clamp-2 group-hover:text-red-100 transition-colors drop-shadow-xl">
+                  <h2 className="text-white text-xl xl:text-[25px] font-black leading-[1.52] tracking-[0.005em] mb-2 line-clamp-2 group-hover:text-red-100 transition-colors drop-shadow-xl">
                     {getLocalizedText(item.title, language)}
                   </h2>
                   <SafeDate
@@ -1094,7 +1094,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               <div
                 key={item.id}
                 onClick={() => handleNewsClick(item)}
-                className="flex flex-col flex-1 min-h-0 cursor-pointer group bg-white border border-gray-100 hover:border-red-200 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all duration-300"
+                className="flex flex-col flex-1 min-h-0 cursor-pointer group bg-white border-2 border-gray-100 ring-1 ring-gray-200/90 hover:border-red-100 hover:ring-red-200/80 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all duration-300"
               >
                 <div className="relative w-full flex-1 min-h-0 overflow-hidden bg-[#0f111a]">
                   <FittedNewsImage
@@ -1109,8 +1109,8 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                     </span>
                   </div>
                 </div>
-                <div className="px-3.5 py-2.5 bg-white shrink-0">
-                  <h3 className="text-[14px] font-extrabold leading-[1.42] text-gray-900 group-hover:text-red-600 transition-colors line-clamp-2">
+                <div className="px-3.5 py-3 bg-white shrink-0 border-t border-gray-100/80">
+                  <h3 className="text-[14px] font-extrabold leading-[1.52] tracking-[0.004em] text-gray-900 group-hover:text-red-600 transition-colors line-clamp-2">
                     {getLocalizedText(item.title, language)}
                   </h3>
                   <SafeDate
@@ -1212,7 +1212,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                       {getTranslatedCategory(item.category, t, language)}
                     </span>
                   )}
-                  <h4 className="text-[13px] font-bold text-gray-900 leading-snug line-clamp-3 group-hover:text-red-600 transition-colors mb-2">{getLocalizedText(item.title, language)}</h4>
+                  <h4 className="text-[13px] font-bold text-gray-900 leading-[1.5] tracking-[0.004em] line-clamp-3 group-hover:text-red-600 transition-colors mb-2">{getLocalizedText(item.title, language)}</h4>
                   <SafeDate
                     date={item.publishedAt || item.createdAt}
                     format="short"

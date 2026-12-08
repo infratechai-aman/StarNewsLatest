@@ -19,6 +19,10 @@ module.exports = {
     		}
     	},
     	extend: {
+    		fontFamily: {
+    			sans: ['var(--font-jakarta)', 'var(--font-devanagari)', 'Noto Sans Devanagari', 'Segoe UI', 'sans-serif'],
+    			heading: ['var(--font-jakarta)', 'var(--font-devanagari)', 'Noto Sans Devanagari', 'Arial', 'sans-serif'],
+    		},
     		colors: {
     			border: 'hsl(var(--border))',
     			input: 'hsl(var(--input))',

@@ -460,7 +460,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
               </div>
             </div>
 
-            <h1 className="text-xl sm:text-2xl md:text-3xl lg:text-[38px] font-black text-gray-900 leading-[1.45] sm:leading-[1.42] lg:leading-[1.38] tracking-normal [text-wrap:wrap] break-words [overflow-wrap:anywhere] w-full">
+            <h1 className="text-xl sm:text-2xl md:text-3xl lg:text-[38px] font-black text-gray-900 leading-[1.52] sm:leading-[1.48] lg:leading-[1.45] tracking-[0.004em] [text-wrap:wrap] break-words [overflow-wrap:anywhere] w-full">
               {title}
             </h1>
 

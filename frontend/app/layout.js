@@ -1,6 +1,21 @@
 import './globals.css'
+import { Noto_Sans_Devanagari, Plus_Jakarta_Sans } from 'next/font/google'
 import { Toaster } from '@/components/ui/toaster'
 import InteractionGuard from '@/components/InteractionGuard'
+
+const notoDevanagari = Noto_Sans_Devanagari({
+  subsets: ['devanagari', 'latin'],
+  weight: ['400', '500', '600', '700', '800', '900'],
+  variable: '--font-devanagari',
+  display: 'swap',
+})
+
+const jakartaSans = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-jakarta',
+  display: 'swap',
+})
 
 export const metadata = {
   title: 'StarNews India - Breaking News 24x7',
@@ -23,7 +38,7 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="hi" className="overflow-x-hidden supports-[overflow:clip]:overflow-x-clip max-w-full" suppressHydrationWarning>
+    <html lang="hi" className={`${notoDevanagari.variable} ${jakartaSans.variable} overflow-x-hidden supports-[overflow:clip]:overflow-x-clip max-w-full`} suppressHydrationWarning>
       <head>
         <meta name="referrer" content="strict-origin-when-cross-origin" />
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5" />
