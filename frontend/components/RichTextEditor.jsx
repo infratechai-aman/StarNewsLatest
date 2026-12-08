@@ -323,15 +323,21 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
   }
 
   const onPaste = async (e) => {
-    const files = Array.from(e.clipboardData?.files || []).filter((f) => f.type?.startsWith('image/'))
+    let files = Array.from(e.clipboardData?.files || []).filter((f) => f.type?.startsWith('image/'))
+    if (!files.length && e.clipboardData?.items) {
+      files = Array.from(e.clipboardData.items)
+        .filter((it) => it.kind === 'file' && it.type?.startsWith('image/'))
+        .map((it) => it.getAsFile())
+        .filter(Boolean)
+    }
     if (files.length) {
       e.preventDefault()
       await uploadAndInsertFiles(files)
       return
     }
     const text = (e.clipboardData?.getData('text/plain') || '').trim()
-    if (!text || /\s/.test(text) || !/^https?:\/\//i.test(text)) return
-    if (/^https?:\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be)\//i.test(text)) {
+    if (!text || /\s/.test(text)) return
+    if (/^(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com|youtu\.be)\//i.test(text)) {
       const ytId = extractYouTubeId(text)
       if (ytId) {
         e.preventDefault()
