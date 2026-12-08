@@ -15,8 +15,6 @@ import {
   getPremiumAdSettings,
   getSidebarAdSettings,
   getTrendingSettings,
-  getArticleAdSettings,
-  fetchArticleAdSettings,
   fetchBusinessAdSettings,
   getBusinessAdSettings,
 } from '@/lib/contentStore'
@@ -406,36 +404,6 @@ const ContactWidget = ({ t }) => (
   </Card>
 )
 
-const StickyAdWidget = ({ settings, t, onClick }) => {
-  if (!settings?.sticky?.enabled) return null
-  return (
-    <Card className="overflow-hidden border-2 border-gray-200 shadow-lg cursor-pointer transition-transform hover:scale-[1.02] mb-4"
-      onClick={onClick}
-    >
-      <CardContent className="p-0 min-h-[400px] relative bg-gray-100 flex items-center justify-center">
-        {settings.sticky?.imageUrl ? (
-          <div className="relative w-full h-full">
-            <Image src={proxyImageUrl(settings.sticky.imageUrl)} alt="" aria-hidden="true" fill className="object-cover scale-110 blur-xl opacity-50" sizes="300px" />
-            <Image
-              src={proxyImageUrl(settings.sticky.imageUrl)}
-              alt={settings.sticky.title || 'Advertisement'}
-              fill
-              className="object-contain"
-              sizes="(max-width: 768px) 100vw, 300px"
-            />
-          </div>
-        ) : (
-          <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent flex flex-col items-center justify-end p-4 text-white text-center">
-            <p className="font-bold text-lg">{t('yourAdHere')}</p>
-            <p className="text-sm opacity-80">300 x 400 px</p>
-          </div>
-        )}
-        <Badge className="absolute top-2 right-2 bg-black/50 text-white text-[10px] px-1.5 py-0.5">{t('advertisement')}</Badge>
-      </CardContent>
-    </Card>
-  )
-}
-
 const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData }) => {
   const { t, language } = useLanguage()
   const [currentAdIndex, setCurrentAdIndex] = useState(0)
@@ -472,10 +440,6 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
   const [premiumAdSettings, setPremiumAdSettings] = useState({ enabled: true, imageUrl: '', linkUrl: '', title: '' })
   const [trimmedBannerMap, setTrimmedBannerMap] = useState({})
   const [sidebarAdSettings, setSidebarAdSettings] = useState({ enabled: true, items: [] })
-  const [articleAdSettings, setArticleAdSettings] = useState({
-    banner: { enabled: true, imageUrl: '', linkUrl: '', title: 'Advertise Your Business' },
-    sticky: { enabled: true, imageUrl: '', linkUrl: '', title: 'Premium Ad Space' }
-  })
   const [businessAdSettings, setBusinessAdSettings] = useState({ enabled: true, imageUrl: '', linkUrl: '', title: 'BUSINESS', subtitle: 'Advertisement', buttonText: 'POST YOUR AD' })
   const [trendingSettings, setTrendingSettings] = useState({ enabled: true, newsIds: [] })
 
@@ -742,10 +706,8 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
       const premiumAd = await getPremiumAdSettings()
       setPremiumAdSettings(premiumAd)
       setSidebarAdSettings(await getSidebarAdSettings())
-      setArticleAdSettings(getArticleAdSettings())
       setBusinessAdSettings(getBusinessAdSettings())
       // Server copy (what the admin saved) for every visitor/device
-      fetchArticleAdSettings().then(setArticleAdSettings).catch(() => { })
       fetchBusinessAdSettings().then(setBusinessAdSettings).catch(() => { })
       setTrendingSettings(getTrendingSettings())
     }
@@ -1400,31 +1362,8 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
         </section>
       )}
       <div className="lg:hidden px-4 mb-10 space-y-4">
-        {articleAdSettings?.banner?.enabled && articleAdSettings.banner.imageUrl && (
-          <Card className="overflow-hidden border border-gray-100 shadow-md rounded-2xl cursor-pointer" onClick={() => articleAdSettings.banner.linkUrl && window.open(articleAdSettings.banner.linkUrl, '_blank')}>
-            <CardContent className="p-0 relative bg-[#0f111a]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={proxyImageUrl(articleAdSettings.banner.imageUrl)} alt="Banner Ad" className="block w-full h-auto max-h-[70vh] object-contain mx-auto" />
-              <Badge className="absolute top-2 right-2 bg-black/50 text-white text-[8px] px-1.5 py-0.5">{t('advertisement') || 'Advertisement'}</Badge>
-            </CardContent>
-          </Card>
-        )}
-        {articleAdSettings?.sticky?.enabled && (
-          <StickyAdWidget settings={articleAdSettings} t={t} onClick={() => articleAdSettings.sticky.linkUrl && window.open(articleAdSettings.sticky.linkUrl, '_blank')} />
-        )}
         <SubscribeWidget />
       </div>
-
-      {/* DESKTOP: article banner ad strip (1200×300) — its own spot, natural shape, no blurred bars */}
-      {articleAdSettings?.banner?.enabled && articleAdSettings.banner.imageUrl && (
-        <section className="hidden lg:block w-full max-w-[1340px] mx-auto px-6 mb-10">
-          <a href={articleAdSettings.banner.linkUrl || '#'} target="_blank" rel="noopener noreferrer" className="relative block w-fit max-w-full mx-auto rounded-2xl overflow-hidden shadow-sm">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={proxyImageUrl(articleAdSettings.banner.imageUrl)} alt={articleAdSettings.banner.title || 'Advertisement'} className="block w-auto max-w-full h-auto max-h-[300px]" />
-            <span className="absolute top-2 right-2 bg-black/60 text-white text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded">{t('advertisement') || 'Ad'}</span>
-          </a>
-        </section>
-      )}
 
       {/* NATIONAL POLITICS + CRIME & JUSTICE — Side by Side (desktop) + LIVE TV */}
       <section className="mb-10 w-full lg:max-w-[1340px] lg:mx-auto px-0 lg:px-6">

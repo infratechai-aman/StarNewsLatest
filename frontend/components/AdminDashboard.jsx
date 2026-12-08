@@ -5342,7 +5342,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                 </div>
                 <div className="grid gap-6 md:grid-cols-2">
                   <div className="space-y-2">
-                    <Label className="text-gray-700 font-semibold">Image URL <span className="text-xs font-normal text-gray-500 ml-1">1200 × 300 px (4:1) · after article text + home strip</span></Label>
+                    <Label className="text-gray-700 font-semibold">Image URL <span className="text-xs font-normal text-gray-500 ml-1">1200 × 300 px (4:1) · shown inside article pages only</span></Label>
                     <div className="flex gap-2">
                       <Input
                         placeholder="https://example.com/banner.jpg"
