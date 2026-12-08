@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { purgeCache } from '@/lib/cache';
 import { localizeArticleFields } from '@/lib/translation';
 import { resolveFacebookShareUrl } from '@/lib/facebook';
+import { extractInlineImageFromContent, extractInlineYoutubeUrl, extractInlineFacebookUrl } from '@/lib/articleMedia';
 
 const purgeNewsCaches = () => { ['news_', 'admin_news_list_', 'admin_pending', 'admin_stats', 'admin_reporters_with_stats'].forEach(k => purgeCache(k)); };
 
@@ -104,6 +105,26 @@ export async function PUT(request, { params }) {
             if (updateData.content !== undefined) updateData.content = localized.content;
             if (updateData.metaDescription !== undefined) updateData.metaDescription = localized.metaDescription;
             updateData.sourceLanguage = localized.sourceLanguage;
+        }
+
+        const effectiveContent = updateData.content !== undefined ? updateData.content : docData.content;
+        if (!updateData.mainImage) {
+            const fallbackImg =
+                updateData.thumbnailUrl ||
+                (Array.isArray(updateData.galleryImages) ? updateData.galleryImages[0] : '') ||
+                extractInlineImageFromContent(effectiveContent);
+            if (fallbackImg) updateData.mainImage = fallbackImg;
+        }
+        if (!updateData.youtubeUrl && !updateData.videoUrl) {
+            const inlineYt = extractInlineYoutubeUrl(effectiveContent);
+            if (inlineYt) {
+                updateData.youtubeUrl = inlineYt;
+                updateData.videoUrl = inlineYt;
+            }
+        }
+        if (!updateData.facebookUrl) {
+            const inlineFb = extractInlineFacebookUrl(effectiveContent);
+            if (inlineFb) updateData.facebookUrl = inlineFb;
         }
 
         // Force pending on resave

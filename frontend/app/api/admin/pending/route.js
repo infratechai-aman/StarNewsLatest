@@ -1,34 +1,14 @@
 import { getDb } from '@/lib/firebaseAdmin';
 import { requireSuperAdmin } from '@/lib/auth';
 import { NextResponse } from 'next/server';
-import { getCache, setCache, invalidateCache } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
-// GET: Unified Pending List
+// GET: Unified Pending List (always reads live Firestore so newly submitted reporter articles show immediately)
 export async function GET(request) {
     const authResult = await requireSuperAdmin(request);
     if (authResult.error) {
         return NextResponse.json({ error: authResult.error }, { status: authResult.status });
-    }
-
-    // opt(PERF-02): Cache pending data for 60 seconds.
-    // This runs 4 parallel Firestore queries on every admin mount and tab visit.
-    // 60s is safe — all approval actions call loadPendingData() which triggers a
-    // fresh fetch, so approved items will always appear immediately after action.
-    const { searchParams } = new URL(request.url);
-    const forceFresh = searchParams.get('fresh') === 'true';
-
-    const CACHE_KEY = 'admin_pending';
-    if (forceFresh) {
-        invalidateCache(CACHE_KEY);
-    } else {
-        const cached = getCache(CACHE_KEY);
-        if (cached) {
-            return NextResponse.json(cached, {
-                headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' }
-            });
-        }
     }
 
     const db = getDb();
@@ -76,7 +56,6 @@ export async function GET(request) {
             tickerRequests: mapDocs(pendingTickers)
         };
 
-        setCache(CACHE_KEY, result, 60 * 1000); // 60s TTL
         return NextResponse.json(result, {
             headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' }
         });

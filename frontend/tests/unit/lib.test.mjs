@@ -24,6 +24,13 @@ import {
   localizeArticleFields,
 } from '../../lib/translation.js'
 import { findLetterboxCropBounds } from '../../lib/bannerTrim.js'
+import {
+  extractInlineImageFromContent,
+  extractInlineYoutubeUrl,
+  resolveArticleYoutubeUrl,
+  resolveArticleFacebookUrl,
+  resolveArticleThumbnail,
+} from '../../lib/articleMedia.js'
 
 // ---------- YouTube ----------
 test('extractYouTubeId handles all common URL shapes', () => {
@@ -399,4 +406,28 @@ test('findLetterboxCropBounds detects top/bottom black padding without trimming 
     }
   }
   assert.equal(findLetterboxCropBounds(fullBleed, w, h), null)
+})
+
+test('articleMedia resolves thumbnail fallbacks, inline editor images, YouTube and Facebook links', () => {
+  const inlineContent = {
+    hi: '<p>खबर</p><figure class="article-img"><img src="/api/file/inline123" alt=""></figure><figure class="yt-embed" title="youtube:dQw4w9WgXcQ"><img src="https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"></figure>',
+    en: '<p>News</p>',
+  }
+
+  assert.equal(extractInlineImageFromContent(inlineContent), '/api/file/inline123')
+  assert.equal(extractInlineYoutubeUrl(inlineContent), 'https://youtu.be/dQw4w9WgXcQ')
+
+  const fromContentOnly = { mainImage: '', content: inlineContent }
+  assert.equal(resolveArticleThumbnail(fromContentOnly), '/api/file/inline123')
+  assert.equal(resolveArticleYoutubeUrl(fromContentOnly), 'https://youtu.be/dQw4w9WgXcQ')
+
+  const ytOnly = { mainImage: '', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }
+  assert.equal(resolveArticleThumbnail(ytOnly), 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg')
+
+  const thumbOnly = { mainImage: '', thumbnailUrl: '/api/file/thumb999', galleryImages: ['/api/file/gal1'] }
+  assert.equal(resolveArticleThumbnail(thumbOnly), '/api/file/thumb999')
+
+  const fbLegacy = { youtubeUrl: 'https://www.facebook.com/reel/4604507136504723' }
+  assert.equal(resolveArticleFacebookUrl(fbLegacy), 'https://www.facebook.com/reel/4604507136504723')
+  assert.equal(resolveArticleYoutubeUrl(fbLegacy), '')
 })

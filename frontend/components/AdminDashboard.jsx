@@ -27,7 +27,7 @@ import {
   Edit, Trash2, Plus, PlusCircle, GripVertical, RefreshCw, Lock, Bell,
   TrendingUp, TrendingDown, Database, Clock, CheckCircle, XCircle, AlertTriangle, Image, Link, Monitor,
   Phone, MapPin, Globe, MessageCircle, Star, Home, UserPlus, Upload, Video, User, Mail, Calendar, Shield, ShieldCheck, MoreHorizontal,
-  LogOut, Copy, Key
+  LogOut, Copy, Key, Youtube, ExternalLink
 } from 'lucide-react'
 import { POPULAR_CITIES, INDIAN_CITIES_SORTED } from '@/lib/indianCities'
 import { compressImageFile, formatFileSize } from '@/lib/imageCompress'
@@ -35,6 +35,14 @@ import { getProxiedImageUrl } from '@/lib/imageProxy'
 import { localizeArticleFields, getAuthoredText } from '@/lib/translation'
 import { normalizeFacebookVideoUrl } from '@/lib/facebook'
 import { trimBannerFile } from '@/lib/bannerTrim'
+import {
+  resolveArticleThumbnail,
+  resolveArticleYoutubeUrl,
+  resolveArticleFacebookUrl,
+  extractInlineImageFromContent,
+  extractInlineYoutubeUrl,
+  extractInlineFacebookUrl,
+} from '@/lib/articleMedia'
 
 // News categories
 const NEWS_CATEGORIES = [
@@ -1329,6 +1337,9 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
             ? newsForm.galleryImages
             : (newsForm.thumbnailUrl ? [newsForm.thumbnailUrl] : []))
       const uploadedThumbs = (await Promise.all(currentThumbs.map(thumb => uploadIfNeeded(thumb)))).filter(Boolean)
+      const resolvedMainImage = mainImageUrl || uploadedThumbs[0] || extractInlineImageFromContent(translatedContent) || ''
+      const resolvedYoutube = (newsForm.youtubeUrl || '').trim() || extractInlineYoutubeUrl(translatedContent)
+      const resolvedFacebook = (newsForm.facebookUrl?.trim() ? (normalizeFacebookVideoUrl(newsForm.facebookUrl) || '') : '') || extractInlineFacebookUrl(translatedContent)
 
       // Map form fields to API expected fields (save inside-article images to both galleryImages and thumbnails)
       const payload = {
@@ -1338,14 +1349,14 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
         categoryId: newsForm.category,
         category: newsForm.category,
         city: newsForm.city || '',
-        mainImage: mainImageUrl || uploadedThumbs[0] || '',
+        mainImage: resolvedMainImage,
         galleryImages: uploadedThumbs,
         metaDescription: translatedMeta || '',
-        videoUrl: newsForm.youtubeUrl || '',
-        youtubeUrl: newsForm.youtubeUrl || '',
-        facebookUrl: newsForm.facebookUrl?.trim() ? (normalizeFacebookVideoUrl(newsForm.facebookUrl) || '') : '',
+        videoUrl: resolvedYoutube,
+        youtubeUrl: resolvedYoutube,
+        facebookUrl: resolvedFacebook,
         thumbnails: uploadedThumbs,
-        thumbnailUrl: mainImageUrl || uploadedThumbs[0] || '',
+        thumbnailUrl: uploadedThumbs[0] || resolvedMainImage,
         tags: newsForm.tags ? newsForm.tags.split(',').map(t => t.trim()) : [],
         featured: newsForm.featured || false,
         showOnHome: newsForm.showOnHome !== false,
@@ -1381,13 +1392,13 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
       category: article.category || article.categoryId || '',
       city: article.city || '',
       content: getTextValue(article.content, article.sourceLanguage),
-      mainImage: article.mainImage || '',
+      mainImage: article.mainImage || resolveArticleThumbnail(article) || '',
       metaDescription: getTextValue(article.metaDescription, article.sourceLanguage),
       tags: Array.isArray(article.tags) ? article.tags.join(', ') : (article.tags || ''),
       featured: article.featured || false,
       showOnHome: article.showOnHome !== false,
-      youtubeUrl: article.youtubeUrl || article.videoUrl || '',
-      facebookUrl: article.facebookUrl || '',
+      youtubeUrl: resolveArticleYoutubeUrl(article),
+      facebookUrl: resolveArticleFacebookUrl(article),
       thumbnails: [...new Set([...(article.galleryImages || []), ...(article.thumbnails || [])])].filter(Boolean).slice(0, 3),
       thumbnailUrl: article.thumbnailUrl || '',
       authorName: article.authorName || '',
@@ -2491,16 +2502,27 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                     </div>
                   ) : (
                     <div className="space-y-4">
-                      {pendingData.news.map((item) => (
+                      {pendingData.news.map((item) => {
+                        const coverImg = resolveArticleThumbnail(item)
+                        const ytUrl = resolveArticleYoutubeUrl(item)
+                        const fbUrl = resolveArticleFacebookUrl(item)
+                        return (
                         <Card key={item.id} className="border-0 shadow-sm bg-white overflow-hidden ring-1 ring-gray-100 hover:ring-indigo-200 transition-all rounded-2xl">
                           <div className="flex flex-col md:flex-row md:items-center p-5 gap-5">
                             <div className="w-24 h-24 rounded-2xl bg-gray-100 overflow-hidden flex-shrink-0 ring-1 ring-gray-900/5">
-                              <img
-                                src={getProxiedImageUrl(item.mainImage || item.image || 'https://placehold.co/100?text=News')}
-                                alt={getTextValue(item.title, item.sourceLanguage)}
-                                className="w-full h-full object-cover"
-                                onError={(e) => { e.target.src = 'https://placehold.co/100?text=News'; }}
-                              />
+                              {coverImg ? (
+                                <img
+                                  src={getProxiedImageUrl(coverImg)}
+                                  alt={getTextValue(item.title, item.sourceLanguage)}
+                                  className="w-full h-full object-cover"
+                                  onError={(e) => { e.target.src = 'https://placehold.co/100?text=News'; }}
+                                />
+                              ) : (
+                                <div className="w-full h-full flex flex-col items-center justify-center text-gray-400 gap-1">
+                                  <Newspaper className="h-5 w-5" />
+                                  <span className="text-[10px] font-medium">No Image</span>
+                                </div>
+                              )}
                             </div>
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2 mb-1 flex-wrap">
@@ -2514,15 +2536,39 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                                 <Badge className="bg-amber-50 text-amber-700 border-amber-200 text-xs font-semibold">IN REVIEW</Badge>
                               </div>
                               {item.content && (
-                                <p className="text-sm text-gray-600 line-clamp-2 mb-2">{getTextValue(item.content, item.sourceLanguage)}</p>
+                                <p className="text-sm text-gray-600 line-clamp-2 mb-2">{getTextValue(item.content, item.sourceLanguage).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()}</p>
                               )}
-                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-gray-500">
                                 {(item.authorName || item.authorEmail) && (
                                   <span className="flex items-center gap-1.5 font-medium text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-100">
                                     <User className="w-3.5 h-3.5 text-indigo-500" />
                                     <span className="font-bold">{item.authorName || 'Reporter'}</span>
                                     {item.authorEmail && <span className="text-indigo-500 font-normal">({item.authorEmail})</span>}
                                   </span>
+                                )}
+                                {ytUrl && (
+                                  <a
+                                    href={ytUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 font-semibold text-red-700 bg-red-50 px-2.5 py-1 rounded-lg border border-red-200 hover:bg-red-100 max-w-xs truncate"
+                                    title={ytUrl}
+                                  >
+                                    <Youtube className="w-3.5 h-3.5 shrink-0" />
+                                    <span className="truncate">{ytUrl}</span>
+                                  </a>
+                                )}
+                                {fbUrl && (
+                                  <a
+                                    href={fbUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 font-semibold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200 hover:bg-blue-100 max-w-xs truncate"
+                                    title={fbUrl}
+                                  >
+                                    <ExternalLink className="w-3 h-3 shrink-0" />
+                                    <span className="truncate">{fbUrl}</span>
+                                  </a>
                                 )}
                                 {item.createdAt && (
                                   <span className="flex items-center gap-1">
@@ -2558,7 +2604,8 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                             </div>
                           </div>
                         </Card>
-                      ))}
+                        )
+                      })}
                     </div>
                   )}
                 </div>
@@ -5841,16 +5888,20 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
               ) : (
                 <ScrollArea className="h-[500px] pr-4 -mr-4">
                   <div className="space-y-4">
-                    {pendingData.news.map((article) => (
+                    {pendingData.news.map((article) => {
+                      const coverImg = resolveArticleThumbnail(article)
+                      const ytUrl = resolveArticleYoutubeUrl(article)
+                      const fbUrl = resolveArticleFacebookUrl(article)
+                      return (
                       <Card key={article.id} className="border-0 shadow-sm ring-1 ring-yellow-200 hover:ring-yellow-300 overflow-hidden transition-all rounded-xl bg-white group">
                         <div className="flex h-full">
                           <div className="w-1.5 bg-yellow-400 group-hover:bg-yellow-500 transition-colors"></div>
                           <CardContent className="p-4 flex-1 flex flex-col md:flex-row items-start md:items-center gap-5">
                             {/* Image - Premium aspect ratio */}
                             <div className="flex-shrink-0 w-full md:w-32 aspect-video md:aspect-[4/3] bg-gray-50 rounded-lg overflow-hidden border border-gray-100 relative">
-                              {article.mainImage ? (
+                              {coverImg ? (
                                 <img
-                                  src={getProxiedImageUrl(article.mainImage)}
+                                  src={getProxiedImageUrl(coverImg)}
                                   alt={getTextValue(article.title, article.sourceLanguage)}
                                   className="w-full h-full object-cover"
                                 />
@@ -5882,6 +5933,30 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                                   <Users className="h-3 w-3" />
                                   By: {article.authorName || 'Reporter'}
                                 </span>
+                                {ytUrl && (
+                                  <a
+                                    href={ytUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 bg-red-50 px-2.5 py-1 rounded-md border border-red-200 hover:bg-red-100 max-w-xs truncate"
+                                    title={ytUrl}
+                                  >
+                                    <Youtube className="h-3.5 w-3.5 shrink-0" />
+                                    <span className="truncate">{ytUrl}</span>
+                                  </a>
+                                )}
+                                {fbUrl && (
+                                  <a
+                                    href={fbUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-md border border-blue-200 hover:bg-blue-100 max-w-xs truncate"
+                                    title={fbUrl}
+                                  >
+                                    <ExternalLink className="h-3 w-3 shrink-0" />
+                                    <span className="truncate">{fbUrl}</span>
+                                  </a>
+                                )}
                               </div>
                               
                               <p className="text-xs text-gray-500 font-medium flex items-center gap-1.5">
@@ -5902,9 +5977,9 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                                     content: getTextValue(article.content, article.sourceLanguage),
                                     category: article.category || article.categoryId || 'City News',
                                     city: article.city || '',
-                                    mainImage: article.mainImage || '',
-                                    youtubeUrl: article.youtubeUrl || article.videoUrl || '',
-                                    facebookUrl: article.facebookUrl || '',
+                                    mainImage: article.mainImage || resolveArticleThumbnail(article) || '',
+                                    youtubeUrl: resolveArticleYoutubeUrl(article),
+                                    facebookUrl: resolveArticleFacebookUrl(article),
                                     thumbnails: [...new Set([...(article.galleryImages || []), ...(article.thumbnails || [])])].filter(Boolean).slice(0, 3),
                                     thumbnailUrl: article.thumbnailUrl || '',
                                     metaDescription: getTextValue(article.metaDescription, article.sourceLanguage),
@@ -5948,7 +6023,8 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                           </CardContent>
                         </div>
                       </Card>
-                    ))}
+                      )
+                    })}
                   </div>
                 </ScrollArea>
               )}
@@ -5996,7 +6072,11 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                  {allNews.map(article => (
+                  {allNews.map(article => {
+                    const coverImg = resolveArticleThumbnail(article)
+                    const ytUrl = resolveArticleYoutubeUrl(article)
+                    const fbUrl = resolveArticleFacebookUrl(article)
+                    return (
                     <Card key={article.id} className={`border-0 shadow-sm ring-1 overflow-hidden transition-all rounded-xl ${
                       article.enabled === false ? 'ring-gray-200 bg-gray-50 opacity-75' : 
                       article.featured ? 'ring-yellow-200 bg-white hover:shadow-md' : 
@@ -6011,8 +6091,8 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                         <CardContent className="p-4 flex-1 flex flex-col sm:flex-row items-start sm:items-center gap-4">
                           {/* Image - Premium aspect ratio */}
                           <div className="flex-shrink-0 w-full sm:w-28 aspect-video sm:aspect-square bg-gray-100 rounded-lg overflow-hidden border border-gray-100 relative group">
-                            {article.mainImage ? (
-                              <img src={getProxiedImageUrl(article.mainImage)} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                            {coverImg ? (
+                              <img src={getProxiedImageUrl(coverImg)} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                             ) : (
                               <div className="w-full h-full flex flex-col items-center justify-center bg-gray-50 text-gray-400 gap-1">
                                 <Newspaper className="h-5 w-5" />
@@ -6059,6 +6139,30 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                                 <Users className="h-2.5 w-2.5" />
                                 {article.authorName || 'Admin'}
                               </span>
+                              {ytUrl && (
+                                <a
+                                  href={ytUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-[10px] font-semibold px-2 py-0.5 rounded-md flex items-center gap-1 text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 max-w-[180px] truncate"
+                                  title={ytUrl}
+                                >
+                                  <Youtube className="h-2.5 w-2.5 shrink-0" />
+                                  <span className="truncate">{ytUrl}</span>
+                                </a>
+                              )}
+                              {fbUrl && (
+                                <a
+                                  href={fbUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-[10px] font-semibold px-2 py-0.5 rounded-md flex items-center gap-1 text-blue-700 bg-blue-50 border border-blue-200 hover:bg-blue-100 max-w-[180px] truncate"
+                                  title={fbUrl}
+                                >
+                                  <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+                                  <span className="truncate">{fbUrl}</span>
+                                </a>
+                              )}
                             </div>
                             
                             <p className="text-[11px] text-gray-400 font-medium flex items-center gap-1 mt-1.5">
@@ -6110,7 +6214,8 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                         </CardContent>
                       </div>
                     </Card>
-                  ))}
+                    )
+                  })}
                   </div>
                 )}
               </div>

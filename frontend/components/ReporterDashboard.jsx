@@ -12,8 +12,10 @@ import {
   AlertTriangle, Check, FileText, Upload, File, Search, Bell,
   ChevronDown, ChevronRight, Lock, ArrowRight, Zap, BarChart2,
   HelpCircle, ExternalLink, User, ShieldCheck, Eye, Sparkles, Send,
-  RefreshCw
+  RefreshCw, Youtube
 } from 'lucide-react'
+import DOMPurify from 'dompurify'
+import { formatArticleHtml } from '@/lib/articleFormat'
 import { useToast } from '@/hooks/use-toast'
 import { INDIAN_CITIES_SORTED } from '@/lib/indianCities'
 import { getFreshToken, authenticatedFetch } from '@/lib/api'
@@ -21,6 +23,14 @@ import { compressImage } from '@/lib/imageCompress'
 import { proxyImageUrl } from '@/lib/imageProxy'
 import { localizeArticleFields, getAuthoredText } from '@/lib/translation'
 import { normalizeFacebookVideoUrl } from '@/lib/facebook'
+import {
+  resolveArticleThumbnail,
+  resolveArticleYoutubeUrl,
+  resolveArticleFacebookUrl,
+  extractInlineImageFromContent,
+  extractInlineYoutubeUrl,
+  extractInlineFacebookUrl,
+} from '@/lib/articleMedia'
 
 const extractReporterText = (v, preferredLang = null) => getAuthoredText(v, preferredLang)
 
@@ -299,6 +309,17 @@ const ReporterDashboard = ({ user, onLogout }) => {
       const extraGallery = Array.isArray(editingNewsItem?.galleryImages)
         ? editingNewsItem.galleryImages.slice(1).filter(Boolean)
         : []
+      const resolvedMainImage =
+        mainImageUrl ||
+        secondImageUrl ||
+        thumbnailUrl ||
+        extractInlineImageFromContent(localized.content) ||
+        ''
+      const resolvedYtUrl = (newsFormData.youtubeUrl || '').trim() || extractInlineYoutubeUrl(localized.content)
+      const resolvedFbUrl =
+        (newsFormData.facebookUrl?.trim() ? (normalizeFacebookVideoUrl(newsFormData.facebookUrl) || '') : '') ||
+        extractInlineFacebookUrl(localized.content)
+      const resolvedThumb = thumbnailUrl || resolvedMainImage
       const payload = {
         title: localized.title,
         content: localized.content,
@@ -306,13 +327,13 @@ const ReporterDashboard = ({ user, onLogout }) => {
         categoryId: newsFormData.categoryId,
         category: newsFormData.categoryId,
         city: newsFormData.city,
-        mainImage: mainImageUrl,
+        mainImage: resolvedMainImage,
         galleryImages: secondImageUrl ? [secondImageUrl, ...extraGallery.filter((u) => u !== secondImageUrl)] : extraGallery,
-        youtubeUrl: newsFormData.youtubeUrl,
-        videoUrl: newsFormData.youtubeUrl,
-        facebookUrl: newsFormData.facebookUrl?.trim() ? (normalizeFacebookVideoUrl(newsFormData.facebookUrl) || '') : '',
-        thumbnailUrl: thumbnailUrl,
-        thumbnails: editingNewsItem?.thumbnails && !thumbnailUrl ? editingNewsItem.thumbnails : (thumbnailUrl ? [thumbnailUrl] : []),
+        youtubeUrl: resolvedYtUrl,
+        videoUrl: resolvedYtUrl,
+        facebookUrl: resolvedFbUrl,
+        thumbnailUrl: resolvedThumb,
+        thumbnails: editingNewsItem?.thumbnails && !thumbnailUrl ? editingNewsItem.thumbnails : (resolvedThumb ? [resolvedThumb] : []),
         metaDescription: localized.metaDescription,
         tags: newsFormData.tags ? newsFormData.tags.split(',').map(t => t.trim()).filter(Boolean) : [],
         featured: newsFormData.featured,
@@ -451,10 +472,10 @@ const ReporterDashboard = ({ user, onLogout }) => {
       content: content || '',
       categoryId: article.categoryId || article.category || 'City News',
       city: article.city || '',
-      mainImage: article.mainImage || article.thumbnailUrl || article.thumbnails?.[0] || '',
+      mainImage: article.mainImage || resolveArticleThumbnail(article) || '',
       secondImage: (article.galleryImages && article.galleryImages[0]) || '',
-      youtubeUrl: article.youtubeUrl || article.videoUrl || '',
-      facebookUrl: article.facebookUrl || '',
+      youtubeUrl: resolveArticleYoutubeUrl(article),
+      facebookUrl: resolveArticleFacebookUrl(article),
       thumbnailUrl: article.thumbnailUrl || (article.thumbnails && article.thumbnails[0]) || '',
       metaDescription: extractReporterText(article.metaDescription, lang),
       tags: Array.isArray(article.tags) ? article.tags.join(', ') : (article.tags || ''),
@@ -1284,6 +1305,9 @@ const ReporterDashboard = ({ user, onLogout }) => {
                   <div className="divide-y divide-gray-100 mt-2">
                     {filteredMyNews.map((article) => {
                       const title = getArticleTitle(article)
+                      const coverImage = resolveArticleThumbnail(article)
+                      const ytUrl = resolveArticleYoutubeUrl(article)
+                      const fbUrl = resolveArticleFacebookUrl(article)
                       const isApproved = article.approvalStatus === 'approved'
                       const isRejected = article.approvalStatus === 'rejected'
                       const isPending = !isApproved && !isRejected
@@ -1292,9 +1316,9 @@ const ReporterDashboard = ({ user, onLogout }) => {
                         <div key={article.id} className="py-4.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 group">
 
                           <div className="flex gap-3.5 min-w-0 flex-1">
-                            {article.mainImage ? (
+                            {coverImage ? (
                               <img
-                                src={proxyImageUrl(article.mainImage)}
+                                src={proxyImageUrl(coverImage)}
                                 alt=""
                                 className="w-16 h-16 rounded-xl object-cover shrink-0 border border-gray-100"
                               />
@@ -1305,7 +1329,7 @@ const ReporterDashboard = ({ user, onLogout }) => {
                             )}
 
                             <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2 mb-1">
+                              <div className="flex items-center gap-2 mb-1 flex-wrap">
                                 <span className="text-[10px] font-black tracking-wider uppercase text-red-600">
                                   {article.categoryId || article.category || 'City News'}
                                 </span>
@@ -1330,13 +1354,33 @@ const ReporterDashboard = ({ user, onLogout }) => {
                                 {title}
                               </h4>
 
-                              <div className="flex items-center gap-3 text-[11px] text-gray-400 mt-1 font-medium">
+                              <div className="flex flex-wrap items-center gap-2 text-[11px] text-gray-400 mt-1 font-medium">
                                 <span>{new Date(article.createdAt || Date.now()).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}</span>
                                 {article.authorName && (
                                   <>
                                     <span>•</span>
                                     <span>By {article.authorName}</span>
                                   </>
+                                )}
+                                {ytUrl && (
+                                  <a
+                                    href={ytUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-red-600 bg-red-50 px-2 py-0.5 rounded-md hover:underline font-semibold"
+                                  >
+                                    <Youtube className="w-3 h-3" /> YouTube
+                                  </a>
+                                )}
+                                {fbUrl && (
+                                  <a
+                                    href={fbUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md hover:underline font-semibold"
+                                  >
+                                    Facebook Video
+                                  </a>
                                 )}
                               </div>
                             </div>
@@ -1944,24 +1988,65 @@ const ReporterDashboard = ({ user, onLogout }) => {
             </div>
 
             {/* Modal Scroll Area */}
-            <div className="p-6 overflow-y-auto custom-scrollbar flex-1">
-              <h3 className="text-xl font-bold text-gray-900 mb-4 leading-snug">
+            <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-4">
+              <h3 className="text-xl font-bold text-gray-900 leading-snug">
                 {getArticleTitle(selectedSubmission)}
               </h3>
 
-              {selectedSubmission.mainImage && (
-                <div className="rounded-xl overflow-hidden mb-6 border border-gray-100">
-                  <img
-                    src={proxyImageUrl(selectedSubmission.mainImage)}
-                    className="w-full max-h-[300px] object-cover"
-                    alt=""
-                  />
-                </div>
-              )}
+              {(() => {
+                const modalCover = resolveArticleThumbnail(selectedSubmission)
+                const modalYt = resolveArticleYoutubeUrl(selectedSubmission)
+                const modalFb = resolveArticleFacebookUrl(selectedSubmission)
+                return (
+                  <>
+                    {modalCover && (
+                      <div className="rounded-xl overflow-hidden border border-gray-100">
+                        <img
+                          src={proxyImageUrl(modalCover)}
+                          className="w-full max-h-[300px] object-cover"
+                          alt=""
+                        />
+                      </div>
+                    )}
+                    {(modalYt || modalFb) && (
+                      <div className="flex flex-wrap gap-2">
+                        {modalYt && (
+                          <a
+                            href={modalYt}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-3 py-1.5 rounded-lg hover:bg-red-100 break-all"
+                          >
+                            <Youtube className="w-4 h-4 shrink-0" />
+                            <span>{modalYt}</span>
+                          </a>
+                        )}
+                        {modalFb && (
+                          <a
+                            href={modalFb}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-lg hover:bg-blue-100 break-all"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                            <span>{modalFb}</span>
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )
+              })()}
 
-              <div className="prose prose-sm max-w-none text-gray-700 whitespace-pre-wrap leading-relaxed">
-                {getArticleContent(selectedSubmission)}
-              </div>
+              <div
+                className="article-prose-content text-sm text-gray-700 leading-relaxed"
+                dangerouslySetInnerHTML={{
+                  __html: DOMPurify.sanitize(formatArticleHtml(getArticleContent(selectedSubmission) || ''), {
+                    ALLOWED_TAGS: ['p', 'br', 'b', 'i', 'em', 'strong', 'u', 's', 'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'a', 'blockquote', 'span', 'div', 'img', 'figure', 'figcaption', 'font', 'mark'],
+                    ALLOWED_ATTR: ['href', 'target', 'rel', 'src', 'alt', 'class', 'style', 'title', 'size', 'color'],
+                  }),
+                }}
+              />
             </div>
 
             {/* Modal Footer */}

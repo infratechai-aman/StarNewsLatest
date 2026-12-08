@@ -7,6 +7,7 @@ const purgeNewsCaches = () => { ['news_', 'admin_news_list_', 'admin_pending', '
 
 import { localizeArticleFields, getMaxLocalizedLength } from '@/lib/translation';
 import { resolveFacebookShareUrl } from '@/lib/facebook';
+import { extractInlineImageFromContent, extractInlineYoutubeUrl, extractInlineFacebookUrl } from '@/lib/articleMedia';
 
 // GET: My Submitted News
 export async function GET(request) {
@@ -87,6 +88,16 @@ export async function POST(request) {
         // Resolve Category
         let finalCategoryId = categoryId || category;
 
+        const resolvedMainImage =
+            mainImage ||
+            thumbnailUrl ||
+            (Array.isArray(galleryImages) ? galleryImages[0] : '') ||
+            extractInlineImageFromContent(localized.content) ||
+            '';
+        const resolvedYoutube = (youtubeUrl || videoUrl || '').trim() || extractInlineYoutubeUrl(localized.content);
+        const resolvedFbInput = resolvedFacebookUrl || extractInlineFacebookUrl(localized.content);
+        const resolvedThumb = thumbnailUrl || resolvedMainImage;
+
         const newArticle = {
             title: localized.title,
             content: localized.content,
@@ -94,18 +105,18 @@ export async function POST(request) {
             categoryId: finalCategoryId,
             city: city || '',
             genre: 'breaking',
-            mainImage: mainImage || '',
+            mainImage: resolvedMainImage,
             galleryImages: galleryImages || [],
-            videoUrl: videoUrl || '',
-            youtubeUrl: youtubeUrl || '',
-            facebookUrl: resolvedFacebookUrl,
+            videoUrl: resolvedYoutube,
+            youtubeUrl: resolvedYoutube,
+            facebookUrl: resolvedFbInput,
             tags: tags || [],
             metaDescription: localized.metaDescription,
             authorId: authResult.user.userId,
             authorEmail: authResult.user.email || '',
             authorName: authorName || authResult.user.name || '',
-            thumbnailUrl: thumbnailUrl || '',
-            thumbnails: thumbnails || (thumbnailUrl ? [thumbnailUrl] : []),
+            thumbnailUrl: resolvedThumb,
+            thumbnails: thumbnails || (resolvedThumb ? [resolvedThumb] : []),
             featured: featured || false,
             showOnHome: showOnHome !== false,
             approvalStatus: 'pending',
