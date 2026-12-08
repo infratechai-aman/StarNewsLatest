@@ -452,7 +452,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
   const [premiumAdSettings, setPremiumAdSettings] = useState({ enabled: true, imageUrl: '', linkUrl: '', title: '' })
   const [trimmedBannerMap, setTrimmedBannerMap] = useState({})
   const [sidebarAdSettings, setSidebarAdSettings] = useState({ enabled: true, items: [] })
-  const [businessAdSettings, setBusinessAdSettings] = useState({ enabled: true, imageUrl: '', linkUrl: '', title: 'BUSINESS', subtitle: 'Advertisement', buttonText: 'POST YOUR AD' })
+  const [businessAdSettings, setBusinessAdSettings] = useState({ enabled: false, imageUrl: '', linkUrl: '', title: 'BUSINESS', subtitle: 'Advertisement', buttonText: 'POST YOUR AD' })
   const [trendingSettings, setTrendingSettings] = useState({ enabled: true, newsIds: [] })
 
   // Promotion popup state

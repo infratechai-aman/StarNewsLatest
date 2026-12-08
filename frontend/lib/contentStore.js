@@ -53,8 +53,8 @@ const defaultSettings = {
 
     // Business Sidebar Ad (Homepage - BUSINESS Advertisement)
     businessAd: {
-        enabled: true,
-        imageUrl: 'https://picsum.photos/seed/ad7/600/300',
+        enabled: false,
+        imageUrl: '',
         linkUrl: '#',
         title: 'BUSINESS',
         subtitle: 'Advertisement',
@@ -366,7 +366,7 @@ const postAdSlot = async (slot, body) => {
 
 const pullAdSlot = async (slot, localKey) => {
     try {
-        const res = await fetch(`/api/ads/${slot}`)
+        const res = await fetch(`/api/ads/${slot}?_t=${Date.now()}`, { cache: 'no-store' })
         const data = await res.json()
         if (data && data.settings) {
             const settings = getContentSettings()
