@@ -162,3 +162,81 @@ export async function resolveFacebookShareUrl(url) {
     clearTimeout(timer)
   }
 }
+
+/**
+ * Extracts video width, height, aspectRatio, and orientation from Facebook
+ * plugins/video.php HTML. Returns null when dimensions cannot be determined.
+ */
+export function parseFacebookVideoMeta(html) {
+  if (typeof html !== 'string' || !html) return null
+
+  const videoTagMatch = html.match(/<video[^>]*>/i)
+  const tag = videoTagMatch ? videoTagMatch[0] : html
+
+  const dwMatch =
+    tag.match(/\bdata-video-width=["'](\d+)["']/i) ||
+    tag.match(/\bwidth=["'](\d+)["']/i)
+  const dhMatch =
+    tag.match(/\bdata-video-height=["'](\d+)["']/i) ||
+    tag.match(/\bheight=["'](\d+)["']/i)
+
+  const width = dwMatch ? Number(dwMatch[1]) : 0
+  const height = dhMatch ? Number(dhMatch[1]) : 0
+
+  if (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) {
+    return {
+      width,
+      height,
+      aspectRatio: Number((width / height).toFixed(4)),
+      isPortrait: height > width,
+    }
+  }
+
+  const padMatch = html.match(/padding-bottom\s*:\s*([\d.]+)%/i)
+  if (padMatch) {
+    const pct = Number(padMatch[1])
+    if (Number.isFinite(pct) && pct > 10 && pct < 400) {
+      return {
+        width: null,
+        height: null,
+        aspectRatio: Number((100 / pct).toFixed(4)),
+        isPortrait: pct > 105,
+      }
+    }
+  }
+
+  return null
+}
+
+/**
+ * Server helper: resolves a Facebook video/reel/share URL and fetches native
+ * pixel dimensions/orientation from Facebook's video plugin endpoint (4s timeout).
+ */
+export async function fetchFacebookVideoMeta(url) {
+  const resolved = await resolveFacebookShareUrl(url)
+  if (!resolved) return null
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 4000)
+
+  try {
+    const endpoint = `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(resolved)}&show_text=false&width=560`
+    const res = await fetch(endpoint, {
+      method: 'GET',
+      signal: controller.signal,
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept-Language': 'en-US,en;q=0.9',
+      },
+    })
+    if (!res.ok) return null
+    const html = await res.text()
+    const meta = parseFacebookVideoMeta(html)
+    return meta ? { resolvedUrl: resolved, ...meta } : null
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+}

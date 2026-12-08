@@ -6,6 +6,7 @@ import {
   isFacebookReel,
   getFacebookEmbedUrl,
   resolveFacebookShareUrl,
+  parseFacebookVideoMeta,
 } from '../../lib/facebook.js'
 import { getCache, setCache, purgeCache, invalidateCache } from '../../lib/cache.js'
 import { rateLimit } from '../../lib/rateLimit.js'
@@ -205,4 +206,33 @@ test('resolveFacebookShareUrl returns normalized non-share URL immediately and f
   } finally {
     globalThis.fetch = originalFetch
   }
+})
+
+test('parseFacebookVideoMeta detects landscape reels and portrait reels accurately', () => {
+  const landscapeHtml = '<div style="padding-bottom:55.71%;"><video height="312" width="560" data-video-width="560" data-video-height="312"></video></div>'
+  assert.deepEqual(parseFacebookVideoMeta(landscapeHtml), {
+    width: 560,
+    height: 312,
+    aspectRatio: 1.7949,
+    isPortrait: false,
+  })
+
+  const portraitHtml = '<div style="padding-bottom:177.78%;"><video height="560" width="315" data-video-width="315" data-video-height="560"></video></div>'
+  assert.deepEqual(parseFacebookVideoMeta(portraitHtml), {
+    width: 315,
+    height: 560,
+    aspectRatio: 0.5625,
+    isPortrait: true,
+  })
+
+  const paddingOnlyPortrait = '<div style="padding-bottom:177.78%;"></div>'
+  assert.deepEqual(parseFacebookVideoMeta(paddingOnlyPortrait), {
+    width: null,
+    height: null,
+    aspectRatio: 0.5625,
+    isPortrait: true,
+  })
+
+  assert.equal(parseFacebookVideoMeta(''), null)
+  assert.equal(parseFacebookVideoMeta('<div>no video dimensions</div>'), null)
 })

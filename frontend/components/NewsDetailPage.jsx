@@ -14,7 +14,7 @@ import DOMPurify from 'dompurify'
 import { formatArticleHtml, stripMarkdown, repairGluedText } from '@/lib/articleFormat'
 import { proxyImageUrl } from '@/lib/imageProxy'
 import { extractYouTubeId } from '@/lib/youtube'
-import { getFacebookEmbedUrl, isFacebookReel } from '@/lib/facebook'
+import { getFacebookEmbedUrl } from '@/lib/facebook'
 import { translateToTarget } from '@/lib/translation'
 import ReadingProgress from './ReadingProgress'
 
@@ -198,6 +198,36 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
 
   const activeArticle = fullArticle || article
 
+  const fbMatchedUrl = useMemo(() => {
+    if (!activeArticle) return ''
+    return (
+      [activeArticle.facebookUrl, activeArticle.videoUrl, activeArticle.youtubeUrl].find((u) =>
+        Boolean(getFacebookEmbedUrl(u))
+      ) || ''
+    )
+  }, [activeArticle])
+
+  const [fbVideoMeta, setFbVideoMeta] = useState(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setFbVideoMeta(null)
+    if (!fbMatchedUrl) return undefined
+
+    fetch(`/api/facebook/video-meta?url=${encodeURIComponent(fbMatchedUrl)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((meta) => {
+        if (!cancelled && meta && meta.aspectRatio) {
+          setFbVideoMeta(meta)
+        }
+      })
+      .catch(() => {})
+
+    return () => {
+      cancelled = true
+    }
+  }, [fbMatchedUrl])
+
 
   const [dynamicTitle, setDynamicTitle] = useState('')
   const [dynamicSummary, setDynamicSummary] = useState('')
@@ -331,9 +361,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
   const summary = dynamicSummary || getLocalizedText(activeArticle.metaDescription || activeArticle.shortDescription || activeArticle.summary, language)
 
   const ytVideoId = extractYouTubeId(activeArticle.youtubeUrl) || extractYouTubeId(activeArticle.videoUrl)
-  const fbMatchedUrl = [activeArticle.facebookUrl, activeArticle.videoUrl, activeArticle.youtubeUrl].find((u) => Boolean(getFacebookEmbedUrl(u))) || ''
   const fbEmbedUrl = fbMatchedUrl ? getFacebookEmbedUrl(fbMatchedUrl) : null
-  const fbIsReel = fbMatchedUrl ? isFacebookReel(fbMatchedUrl) : false
   const hasTopVideo = Boolean(ytVideoId || fbEmbedUrl)
 
   // Get related news - use API data if available, otherwise fallback to static
@@ -514,10 +542,11 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
                   {fbEmbedUrl && (
                     <div
                       className={
-                        fbIsReel
-                          ? 'relative w-full max-w-[360px] mx-auto aspect-[9/16] rounded-xl overflow-hidden shadow-sm bg-black'
-                          : 'relative aspect-video w-full rounded-xl overflow-hidden shadow-sm bg-black'
+                        fbVideoMeta?.isPortrait
+                          ? 'relative w-full max-w-[360px] mx-auto rounded-xl overflow-hidden shadow-sm bg-gray-950'
+                          : 'relative w-full rounded-xl overflow-hidden shadow-sm bg-gray-950'
                       }
+                      style={{ aspectRatio: String(fbVideoMeta?.aspectRatio || '16 / 9') }}
                     >
                       <iframe
                         src={fbEmbedUrl}
@@ -664,41 +693,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
             </a>
           )}
 
-          {/* Tags */}
-          <div className={`${activeArticle.tags?.length ? 'flex' : 'hidden'} flex-wrap items-center gap-2 sm:gap-3 pt-5 border-t border-gray-200 w-full min-w-0`}>
-            <span className="text-xs sm:text-sm font-bold text-gray-500 shrink-0">
-              {language === 'mr' ? 'टॅग्ज:' : language === 'hi' ? 'टैग:' : 'Tags:'}
-            </span>
-            {(activeArticle.tags || []).map((tag, idx) => {
-              const tagTranslations = {
-                mr: {
-                  'maharashtra': 'महाराष्ट्र',
-                  'mumbai': 'मुंबई',
-                  'pune': 'पुणे',
-                  'india news': 'भारत बातम्या',
-                  'live tv': 'लाइव्ह टीव्ही',
-                  'business': 'व्यापार',
-                  'economy': 'अर्थव्यवस्था'
-                },
-                hi: {
-                  'maharashtra': 'महाराष्ट्र',
-                  'mumbai': 'मुंबई',
-                  'pune': 'पुणे',
-                  'india news': 'भारत समाचार',
-                  'live tv': 'लाइव टीवी',
-                  'business': 'व्यापार',
-                  'economy': 'अर्थव्यवस्था'
-                }
-              };
-              const tagStr = String(tag).trim();
-              const localizedTag = tagTranslations[language]?.[tagStr.toLowerCase()] || tagStr;
-              return (
-                <Badge key={idx} variant="outline" className="text-gray-600 border-gray-300 font-medium px-3 sm:px-4 py-1 text-xs rounded-full hover:bg-gray-50 transition-colors">
-                  {localizedTag}
-                </Badge>
-              );
-            })}
-          </div>
+          {/* Tags intentionally hidden on public article pages */}
 
           {/* Author Box */}
           <div className="bg-gray-50 rounded-2xl p-4 sm:p-6 border border-gray-100 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sm:gap-6 my-6 sm:my-8 w-full min-w-0 overflow-hidden">
