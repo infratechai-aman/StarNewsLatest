@@ -5,7 +5,7 @@ import Image from 'next/image'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Eye, Clock, Youtube, User, Shield, TrendingUp, TrendingDown, Play, Users, BookOpen, MapPin, Newspaper } from 'lucide-react'
+import { Eye, Clock, Youtube, User, Shield, Play, Users, BookOpen, MapPin, Newspaper } from 'lucide-react'
 import { news } from '@/lib/api'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { getLocalizedText } from '@/lib/newsData'
@@ -49,6 +49,8 @@ const CATEGORY_TRANSLATION_MAP = {
   'health': 'health',
   'education': 'education',
   'crime': 'crime',
+  'crime & justice': 'crime',
+  'crime & investigation': 'crime',
   'city news': 'cityNews',
   'citynews': 'cityNews',
   'city': 'cityNews',
@@ -66,6 +68,8 @@ const CATEGORY_TRANSLATION_MAP = {
   'क्राईम': 'crime',
   'खून': 'crime',
   'हत्या': 'crime',
+  'अपराध और न्याय': 'crime',
+  'गुन्हे आणि न्याय': 'crime',
   'राजकारण': 'politics',
   'राजनीति': 'politics',
   'खेळ': 'sports',
@@ -464,12 +468,6 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
   const [loading, setLoading] = useState(!newsData?.loaded)
   const [newsKey, setNewsKey] = useState(0)
 
-  // Stock ticker state
-  const [stockData, setStockData] = useState({
-    sensex: { value: '81,523.12', change: '+620.18', pct: '+0.77%', up: true },
-    nifty: { value: '24,972.40', change: '+182.35', pct: '+0.74%', up: true }
-  })
-
   // Admin content settings
   const [premiumAdSettings, setPremiumAdSettings] = useState({ enabled: true, imageUrl: '', linkUrl: '', title: '' })
   const [sidebarAdSettings, setSidebarAdSettings] = useState({ enabled: true, items: [] })
@@ -592,10 +590,10 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
       const topNewsIds = new Set(topNews.map(a => a.id))
       const remaining = articles.filter(a => !topNewsIds.has(a.id))
 
-      // Helper to normalize category names for matching
+      // Helper to normalize category names for matching across English/Hindi/Marathi
       const normalizeCategory = (cat) => {
         if (!cat) return ''
-        const catStr = typeof cat === 'string' ? cat : (cat.en || cat.name || '')
+        const catStr = typeof cat === 'string' ? cat : (cat.en || cat.hi || cat.mr || cat.name || '')
         const trimmed = catStr.toLowerCase().trim()
         return CATEGORY_TRANSLATION_MAP[trimmed] || CATEGORY_TRANSLATION_MAP[catStr.trim()] || trimmed
       }
@@ -625,11 +623,15 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
         entertainmentCategories.includes(normalizeCategory(a.category || a.categoryId))
       ).slice(0, 5)
 
-      // Crime / Murder -> Crime section
+      // Crime / Murder -> Strictly ONLY Crime category articles for the Crime showcase
       const crimeCategories = ['crime', 'murder']
-      const crimeFiltered = remaining.filter(a =>
+      const crimeRemaining = remaining.filter(a =>
         crimeCategories.includes(normalizeCategory(a.category || a.categoryId))
-      ).slice(0, 5)
+      )
+      const crimeAll = articles.filter(a =>
+        crimeCategories.includes(normalizeCategory(a.category || a.categoryId))
+      )
+      const crimeFiltered = (crimeRemaining.length >= 3 ? crimeRemaining : crimeAll).slice(0, 5)
 
       // Sports -> Sports section
       const sportsCategories = ['sports']
@@ -655,12 +657,10 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
         technologyCategories.includes(normalizeCategory(a.category || a.categoryId))
       ).slice(0, 5)
 
-      // Old News: All remaining articles not in any category section
+      // Old News: All remaining articles not shown in displayed homepage category sections
       const usedIds = new Set([
         ...politicsNews.map(a => a.id),
-        ...businessNewsFiltered.map(a => a.id),
         ...nationNewsFiltered.map(a => a.id),
-        ...entertainmentFiltered.map(a => a.id),
         ...crimeFiltered.map(a => a.id),
         ...sportsFiltered.map(a => a.id),
         ...educationFiltered.map(a => a.id),
@@ -717,6 +717,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
         setTrendingNews([])
         setBusinessNews([])
         setNationNews([])
+        setCrimeNews([])
         setEntertainmentNews([])
         setOldNews(articles.slice(6))
       } catch (e) {
@@ -768,47 +769,6 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
     }
   }, [])
 
-  // Fetch real-time stock data (NSE via Yahoo Finance public endpoint)
-  useEffect(() => {
-    const fetchStocks = async () => {
-      try {
-        // Use Yahoo Finance v7 (no key needed, CORS ok via our own API proxy pattern)
-        const [sensexRes, niftyRes] = await Promise.all([
-          fetch('/api/finance?symbol=%5EBSESN'),
-          fetch('/api/finance?symbol=%5ENSEI')
-        ])
-        const [sensexJson, niftyJson] = await Promise.all([sensexRes.json(), niftyRes.json()])
-        const toIndian = (n) => typeof n === 'number' && !isNaN(n) ? n.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : null
-        const fmt = (n) => typeof n === 'number' && !isNaN(n) ? ((n >= 0 ? '+' : '') + toIndian(n)) : null
-        const sensexMeta = sensexJson?.chart?.result?.[0]?.meta
-        const niftyMeta = niftyJson?.chart?.result?.[0]?.meta
-        if (sensexMeta && niftyMeta) {
-          const sPrice = sensexMeta.regularMarketPrice
-          const sPrev = sensexMeta.previousClose || sensexMeta.chartPreviousClose
-          const nPrice = niftyMeta.regularMarketPrice
-          const nPrev = niftyMeta.previousClose || niftyMeta.chartPreviousClose
-
-          if (typeof sPrice === 'number' && !isNaN(sPrice) && typeof sPrev === 'number' && !isNaN(sPrev) && sPrev > 0 &&
-            typeof nPrice === 'number' && !isNaN(nPrice) && typeof nPrev === 'number' && !isNaN(nPrev) && nPrev > 0) {
-            const sChange = sPrice - sPrev
-            const sPct = (sChange / sPrev) * 100
-            const nChange = nPrice - nPrev
-            const nPct = (nChange / nPrev) * 100
-            setStockData({
-              sensex: { value: toIndian(sPrice) || '81,523.12', change: fmt(sChange) || '+620.18', pct: (fmt(sPct) || '+0.77') + '%', up: sChange >= 0 },
-              nifty: { value: toIndian(nPrice) || '24,972.40', change: fmt(nChange) || '+182.35', pct: (fmt(nPct) || '+0.74') + '%', up: nChange >= 0 }
-            })
-          }
-        }
-      } catch (e) {
-        // Silently fail — keep default placeholder values
-      }
-    }
-    fetchStocks()
-    const stockTimer = setInterval(fetchStocks, 60000) // Refresh every 1 min
-    return () => clearInterval(stockTimer)
-  }, [])
-
   // Advertisement rotation
   useEffect(() => {
     const items = sidebarAdSettings?.items || []
@@ -843,10 +803,16 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
 
   const cleanMainNews = filterNews(mainNewsBoxes)
   const cleanPoliticsNews = filterNews(politicsNews)
-  const cleanBusinessNews = filterNews(businessNews)
   const cleanNationNews = filterNews(nationNews)
-  const cleanEntertainmentNews = filterNews(entertainmentNews)
-  const cleanCrimeNews = filterNews(crimeNews)
+  const isStrictCrimeItem = (item) => {
+    const rawCat = item?.category || item?.categoryId
+    if (!rawCat) return false
+    const catStr = typeof rawCat === 'string' ? rawCat : (rawCat.en || rawCat.hi || rawCat.mr || rawCat.name || '')
+    const trimmed = catStr.trim()
+    const norm = CATEGORY_TRANSLATION_MAP[trimmed.toLowerCase()] || CATEGORY_TRANSLATION_MAP[trimmed] || trimmed.toLowerCase()
+    return norm === 'crime' || norm === 'murder'
+  }
+  const cleanCrimeNews = filterNews(crimeNews).filter(isStrictCrimeItem)
   const cleanSportsNews = filterNews(sportsNews)
   const cleanEducationNews = filterNews(educationNews)
   const cleanHealthNews = filterNews(healthNews)
@@ -941,47 +907,44 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               const nextIdx = Math.min(count - 1, Math.max(0, Math.round(el.scrollLeft / step)))
               if (nextIdx !== featuredSlide) setFeaturedSlide(nextIdx)
             }}
-            className="flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory scrollbar-hide -mx-4 px-4"
+            className="flex gap-0 sm:gap-3 overflow-x-auto pb-2 snap-x snap-mandatory scrollbar-hide -mx-4"
           >
             {cleanMainNews.slice(0, 5).map((item, idx) => (
               <div
                 key={item.id}
                 onClick={() => handleNewsClick(item)}
-                className="relative w-[90%] sm:w-[360px] flex-shrink-0 rounded-2xl overflow-hidden cursor-pointer snap-center shadow-lg border border-gray-200/70 bg-[#0d111a] flex flex-col"
+                className="relative w-full min-w-full sm:w-[340px] sm:min-w-[340px] h-[72dvh] sm:h-auto sm:aspect-square rounded-none sm:rounded-[32px] overflow-hidden cursor-pointer snap-center shadow-lg border-y sm:border border-gray-100 bg-[#0b0e16]"
               >
-                {/* Full uncropped picture container: blurred copy fills sides, crisp full image on top */}
-                <div className="relative w-full aspect-[4/3] bg-[#0b0e16] overflow-hidden shrink-0">
-                  <Image
-                    src={proxyImageUrl(resolveNewsImage(item))}
-                    alt=""
-                    aria-hidden="true"
-                    fill
-                    sizes="(max-width: 640px) 92vw, 360px"
-                    className="object-cover scale-110 blur-xl opacity-60 brightness-75 pointer-events-none"
-                    onError={fallbackNewsImage}
-                  />
-                  <Image
-                    src={proxyImageUrl(resolveNewsImage(item))}
-                    alt={getLocalizedText(item.title, language) || 'News Image'}
-                    fill
-                    sizes="(max-width: 640px) 92vw, 360px"
-                    className="object-contain w-full h-full"
-                    onError={fallbackNewsImage}
-                  />
-                  <Badge className="absolute top-3 left-3 bg-red-600 text-white border-none px-3 py-1 font-black uppercase text-[10px] tracking-[0.15em] shadow-md z-10">
+                {/* Blurred ambient fill + whole uncropped photo fitted cleanly inside */}
+                <Image
+                  src={proxyImageUrl(resolveNewsImage(item))}
+                  alt=""
+                  aria-hidden="true"
+                  fill
+                  sizes="(max-width: 640px) 100vw, 340px"
+                  className="object-cover scale-110 blur-2xl opacity-65 brightness-75 pointer-events-none"
+                  onError={fallbackNewsImage}
+                />
+                <Image
+                  src={proxyImageUrl(resolveNewsImage(item))}
+                  alt={getLocalizedText(item.title, language) || 'News Image'}
+                  fill
+                  sizes="(max-width: 640px) 100vw, 340px"
+                  className="object-contain w-full h-full z-[1]"
+                  onError={fallbackNewsImage}
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-black/10 z-[2] pointer-events-none"></div>
+                {cleanMainNews.slice(0, 5).length > 1 && (
+                  <div className="absolute top-3 right-3 z-10 px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-white text-[10px] font-semibold flex items-center gap-1 shadow-sm pointer-events-none">
+                    <span>{idx + 1}/{cleanMainNews.slice(0, 5).length}</span>
+                    <ChevronRight className="w-3 h-3 opacity-85" />
+                  </div>
+                )}
+                <div className="absolute bottom-0 left-0 p-6 w-full z-10">
+                  <Badge className="bg-red-600 text-white border-none mb-3 px-4 py-1.5 font-black uppercase text-[10px] tracking-[0.2em] shadow-xl">
                     {idx === 0 ? (t('topStory') || 'Top Story') : (getTranslatedCategory(item.category, t, language) || 'Featured')}
                   </Badge>
-                  {cleanMainNews.slice(0, 5).length > 1 && (
-                    <div className="absolute bottom-2.5 right-2.5 z-10 px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-white text-[10px] font-semibold flex items-center gap-1 shadow-sm pointer-events-none">
-                      <span>{idx + 1}/{cleanMainNews.slice(0, 5).length}</span>
-                      <ChevronRight className="w-3 h-3 opacity-85" />
-                    </div>
-                  )}
-                </div>
-
-                {/* Clean headline footer below the photo so nothing trims or covers the graphic */}
-                <div className="p-4 bg-gradient-to-b from-[#131824] to-[#0a0d14] flex-1 flex flex-col justify-between">
-                  <h3 className="text-[17px] font-heading font-black text-white leading-[1.45] tracking-normal line-clamp-2">
+                  <h3 className="text-2xl font-heading font-black text-white leading-[1.35] tracking-normal drop-shadow-2xl">
                     {getLocalizedText(item.title, language)}
                   </h3>
                   <SafeDate
@@ -989,7 +952,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                     format="long"
                     showClock={true}
                     clockClassName="w-3.5 h-3.5 text-red-500"
-                    className="mt-2.5 flex items-center gap-2 text-gray-300 text-xs font-bold"
+                    className="mt-3 flex items-center gap-2 text-white/75 text-xs font-bold"
                   />
                 </div>
               </div>
@@ -1321,115 +1284,122 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
         </section>
       )}
 
-      {/* BUSINESS SECTION - Restored Vibrant Blue Aesthetic */}
-      {cleanBusinessNews.length > 0 && (
-        <>
-          {/* Mobile Ad Block: Right Before Business Section */}
-          <div className="lg:hidden px-4 mb-6">
-            {businessAdSettings?.enabled && (
-              <BusinessAdWidget settings={businessAdSettings} t={t} onClick={() => { }} />
-            )}
-          </div>
-
-          <section className="mb-10 w-full lg:max-w-[1340px] lg:mx-auto px-3 sm:px-4 lg:px-6">
-            {/* Business & Economy section with BSE background image */}
-            <div className="relative text-white py-7 sm:py-10 px-4 sm:px-6 lg:px-10 overflow-hidden shadow-2xl rounded-2xl">
-              {/* Background image */}
-              <div className="absolute inset-0 z-0">
-                <Image src="/business-economy-bg.jpg" alt="" fill className="object-cover" priority />
-                <div className="absolute inset-0 bg-gradient-to-r from-[#0a1628]/95 via-[#0a1628]/85 to-[#0a1628]/70"></div>
-              </div>
-
-              {/* Header row */}
-              <div className="flex items-end justify-between mb-5 sm:mb-6 relative z-10">
-                <div>
-                  <h2 className="font-black text-2xl sm:text-3xl lg:text-4xl leading-tight">
-                    {t('business') || 'Business'} &amp; <span className="text-green-400 italic font-serif">{t('economy') || 'Economy'}</span>
-                  </h2>
-                  <p className="text-[11px] sm:text-[12px] text-gray-400 mt-1">{t('businessTagline') || 'Markets. Policy. Business. Your edge in a changing economy.'}</p>
-                </div>
-                <Button variant="outline" size="sm" className="text-white border-white/20 bg-white/5 hover:bg-green-600 hover:border-green-500 hover:text-white font-black text-xs px-3.5 sm:px-5 h-8 sm:h-9 rounded-lg transition-all backdrop-blur-sm shrink-0" onClick={() => handleCategoryClick('business')}>
-                  {t('viewAll') || 'View All'} <ChevronRight className="ml-1 w-3.5 h-3.5" />
-                </Button>
-              </div>
-
-              {/* Stock ticker bar - responsive wrap on mobile */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-6 bg-white/5 backdrop-blur-md border border-white/10 px-4 sm:px-6 py-3 mb-6 relative z-10 rounded-xl">
-                <div className="flex items-center justify-between sm:justify-start gap-3 sm:gap-4">
-                  <span className="text-[11px] font-black text-gray-400 uppercase tracking-wider">SENSEX</span>
-                  <span className="text-base sm:text-xl font-black text-white">{stockData.sensex.value}</span>
-                  <span className={`flex items-center gap-1 text-xs sm:text-sm font-bold ${stockData.sensex.up ? 'text-green-400' : 'text-red-400'}`}>
-                    {stockData.sensex.up ? <TrendingUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <TrendingDown className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
-                    {stockData.sensex.change} ({stockData.sensex.pct})
-                  </span>
-                </div>
-                <div className="hidden sm:block w-px h-6 bg-white/15"></div>
-                <div className="flex items-center justify-between sm:justify-start gap-3 sm:gap-4 pt-2 sm:pt-0 border-t border-white/10 sm:border-t-0">
-                  <span className="text-[11px] font-black text-gray-400 uppercase tracking-wider">NIFTY 50</span>
-                  <span className="text-base sm:text-xl font-black text-white">{stockData.nifty.value}</span>
-                  <span className={`flex items-center gap-1 text-xs sm:text-sm font-bold ${stockData.nifty.up ? 'text-green-400' : 'text-red-400'}`}>
-                    {stockData.nifty.up ? <TrendingUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <TrendingDown className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
-                    {stockData.nifty.change} ({stockData.nifty.pct})
-                  </span>
-                </div>
-              </div>
-
-              {/* Business news cards - responsive swipeable snap on mobile, 3-col on desktop */}
-              <div className="flex sm:grid sm:grid-cols-3 gap-4 lg:gap-5 overflow-x-auto sm:overflow-visible pb-3 sm:pb-0 hide-scrollbar snap-x snap-mandatory relative z-10 -mx-1 px-1">
-                {cleanBusinessNews.slice(0, 3).map((item, idx) => {
-                  const labels = [t('markets') || 'Markets', t('economy') || 'Economy', t('corporate') || 'Corporate']
-                  const labelColors = ['bg-red-600', 'bg-green-600', 'bg-blue-600']
-                  return (
-                    <div
-                      key={item.id}
-                      onClick={() => handleNewsClick(item)}
-                      className="min-w-[270px] sm:min-w-0 flex-1 snap-start cursor-pointer group overflow-hidden relative bg-white/5 border border-white/10 hover:border-green-400/40 transition-all rounded-xl hover:bg-white/10 flex flex-col"
-                    >
-                      <div className="relative aspect-[16/10] overflow-hidden bg-gray-900 rounded-t-xl">
-                        <Image
-                          src={proxyImageUrl(resolveNewsImage(item))}
-                          alt={getLocalizedText(item.title, language)}
-                          fill
-                          className="object-cover w-full h-full"
-                          onError={fallbackNewsImage}
-                        />
-                        <span className={`absolute top-2.5 left-2.5 ${labelColors[idx]} text-white text-[9px] font-black px-2.5 py-1 uppercase tracking-wider rounded shadow-md`}>
-                          {labels[idx]}
-                        </span>
-                      </div>
-                      <div className="p-3.5 flex-1 flex flex-col justify-between">
-                        <h4 className="text-[13px] sm:text-[14px] font-bold text-white leading-snug line-clamp-2 group-hover:text-green-300 transition-colors">
-                          {getLocalizedText(item.title, language)}
-                        </h4>
-                        <SafeDate
-                          date={item.publishedAt || item.createdAt}
-                          format="short"
-                          className="text-[10px] text-gray-400 mt-2 block"
-                        />
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          </section>
-          <div className="lg:hidden px-4 mb-10 space-y-4">
-            {articleAdSettings?.banner?.enabled && articleAdSettings.banner.imageUrl && (
-              <Card className="overflow-hidden border border-gray-100 shadow-md rounded-2xl cursor-pointer" onClick={() => articleAdSettings.banner.linkUrl && window.open(articleAdSettings.banner.linkUrl, '_blank')}>
-                <CardContent className="p-0 relative bg-[#0f111a]">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={proxyImageUrl(articleAdSettings.banner.imageUrl)} alt="Banner Ad" className="block w-full h-auto max-h-[70vh] object-contain mx-auto" />
-                  <Badge className="absolute top-2 right-2 bg-black/50 text-white text-[8px] px-1.5 py-0.5">{t('advertisement') || 'Advertisement'}</Badge>
-                </CardContent>
-              </Card>
-            )}
-            {articleAdSettings?.sticky?.enabled && (
-              <StickyAdWidget settings={articleAdSettings} t={t} onClick={() => articleAdSettings.sticky.linkUrl && window.open(articleAdSettings.sticky.linkUrl, '_blank')} />
-            )}
-            <SubscribeWidget />
-          </div>
-        </>
+      {/* Mobile Ad Block */}
+      {businessAdSettings?.enabled && (
+        <div className="lg:hidden px-4 mb-6">
+          <BusinessAdWidget settings={businessAdSettings} t={t} onClick={() => { }} />
+        </div>
       )}
+
+      {/* CRIME & INVESTIGATION SHOWCASE — Crime Scene Atmospheric Dark Style (Crime-only articles) */}
+      {cleanCrimeNews.length > 0 && (
+        <section className="mb-10 w-full lg:max-w-[1340px] lg:mx-auto px-3 sm:px-4 lg:px-6">
+          <div className="relative text-white py-7 sm:py-10 px-4 sm:px-6 lg:px-10 overflow-hidden shadow-2xl rounded-2xl border border-red-500/20 bg-[#09090d]">
+            {/* Atmospheric Crime Scene background image (handcuffs, fingerprint & caution tape) */}
+            <div className="absolute inset-0 z-0">
+              <Image src="/crime-investigation-bg.jpg" alt="" fill className="object-cover object-top" priority />
+              <div className="absolute inset-0 bg-gradient-to-r from-[#09090d]/95 via-[#0e0a0c]/75 to-[#0a0a0f]/65"></div>
+              <div className="absolute inset-0 bg-gradient-to-b from-transparent via-[#0b0a0f]/55 to-[#09090d]/95"></div>
+            </div>
+
+            {/* Header row */}
+            <div className="flex items-end justify-between mb-5 sm:mb-6 relative z-10 gap-4">
+              <div>
+                <h2 className="font-black text-2xl sm:text-3xl lg:text-4xl leading-[1.35] tracking-normal">
+                  {t('crime') || 'Crime'} &amp; <span className="text-red-500">{t('investigation') || 'Investigation'}</span>
+                </h2>
+                <p className="text-[11px] sm:text-[12px] text-gray-300 mt-1">{t('crimeTagline') || 'Crime, police action and investigation of every major case'}</p>
+              </div>
+              <Button variant="outline" size="sm" className="text-white border-white/20 bg-white/10 hover:bg-red-600 hover:border-red-500 hover:text-white font-black text-xs px-3.5 sm:px-5 h-8 sm:h-9 rounded-lg transition-all backdrop-blur-sm shrink-0" onClick={() => handleCategoryClick('crime')}>
+                {t('viewAll') || 'View All'} <ChevronRight className="ml-1 w-3.5 h-3.5" />
+              </Button>
+            </div>
+
+            {/* Crime Alert Strip (replacing financial ticker with Crime Desk Live Alert) */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-6 bg-[#1a0a0d]/85 backdrop-blur-md border border-red-500/25 px-4 sm:px-6 py-2.5 sm:py-3 mb-6 relative z-10 rounded-xl shadow-inner">
+              <div className="flex items-center gap-3 shrink-0">
+                <span className="text-xs font-black text-red-500 uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                  {t('crimeAlertLabel') || 'CRIME ALERT'}
+                </span>
+                <span className="text-white/20">|</span>
+                <span className="text-xs font-bold text-white/90 uppercase tracking-wider">
+                  {cleanCrimeNews[0]?.city || 'PUNE • MAHARASHTRA'}
+                </span>
+              </div>
+              {cleanCrimeNews[0] && (
+                <button
+                  type="button"
+                  onClick={() => handleNewsClick(cleanCrimeNews[0])}
+                  className="flex items-center gap-2.5 text-left min-w-0 group pt-1.5 sm:pt-0 border-t border-white/10 sm:border-t-0"
+                >
+                  <span className="text-[11px] font-black text-red-500 uppercase tracking-wider shrink-0">
+                    {t('latestCrimeAlert') || 'LATEST'}
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-white group-hover:text-red-300 transition-colors line-clamp-1">
+                    {getLocalizedText(cleanCrimeNews[0].title, language)}
+                  </span>
+                  <ChevronRight className="w-3.5 h-3.5 text-red-400 shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                </button>
+              )}
+            </div>
+
+            {/* Strictly Crime news cards - swipeable snap on mobile, 3-col on desktop */}
+            <div className="flex sm:grid sm:grid-cols-3 gap-4 lg:gap-5 overflow-x-auto sm:overflow-visible pb-3 sm:pb-0 hide-scrollbar snap-x snap-mandatory relative z-10 -mx-1 px-1">
+              {cleanCrimeNews.slice(0, 3).map((item) => {
+                const crimeImg = proxyImageUrl(resolveNewsImage(item))
+                return (
+                  <div
+                    key={item.id}
+                    onClick={() => handleNewsClick(item)}
+                    className="min-w-[270px] sm:min-w-0 flex-1 snap-start cursor-pointer group overflow-hidden relative bg-[#12131a]/90 border border-white/15 hover:border-red-500/50 transition-all rounded-xl hover:bg-[#191a24] flex flex-col shadow-xl"
+                  >
+                    <div className="relative aspect-[16/10] overflow-hidden bg-[#0b0d14] rounded-t-xl">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={crimeImg} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-50 pointer-events-none" onError={fallbackNewsImage} />
+                      <Image
+                        src={crimeImg}
+                        alt={getLocalizedText(item.title, language)}
+                        fill
+                        className="object-contain w-full h-full z-[1]"
+                        onError={fallbackNewsImage}
+                      />
+                      <span className="absolute top-2.5 left-2.5 z-10 bg-red-600 text-white text-[9px] font-black px-2.5 py-1 uppercase tracking-wider rounded shadow-md">
+                        {t('crime') || 'Crime'}
+                      </span>
+                    </div>
+                    <div className="p-3.5 flex-1 flex flex-col justify-between">
+                      <h4 className="text-[13px] sm:text-[14px] font-bold text-white leading-[1.42] tracking-normal line-clamp-2 group-hover:text-red-400 transition-colors">
+                        {getLocalizedText(item.title, language)}
+                      </h4>
+                      <SafeDate
+                        date={item.publishedAt || item.createdAt}
+                        format="short"
+                        className="text-[10px] text-gray-400 mt-2 block"
+                      />
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </section>
+      )}
+      <div className="lg:hidden px-4 mb-10 space-y-4">
+        {articleAdSettings?.banner?.enabled && articleAdSettings.banner.imageUrl && (
+          <Card className="overflow-hidden border border-gray-100 shadow-md rounded-2xl cursor-pointer" onClick={() => articleAdSettings.banner.linkUrl && window.open(articleAdSettings.banner.linkUrl, '_blank')}>
+            <CardContent className="p-0 relative bg-[#0f111a]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={proxyImageUrl(articleAdSettings.banner.imageUrl)} alt="Banner Ad" className="block w-full h-auto max-h-[70vh] object-contain mx-auto" />
+              <Badge className="absolute top-2 right-2 bg-black/50 text-white text-[8px] px-1.5 py-0.5">{t('advertisement') || 'Advertisement'}</Badge>
+            </CardContent>
+          </Card>
+        )}
+        {articleAdSettings?.sticky?.enabled && (
+          <StickyAdWidget settings={articleAdSettings} t={t} onClick={() => articleAdSettings.sticky.linkUrl && window.open(articleAdSettings.sticky.linkUrl, '_blank')} />
+        )}
+        <SubscribeWidget />
+      </div>
 
       {/* DESKTOP: article banner ad strip (1200×300) — its own spot, natural shape, no blurred bars */}
       {articleAdSettings?.banner?.enabled && articleAdSettings.banner.imageUrl && (
@@ -1479,25 +1449,25 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
             </div>
           )}
 
-          {/* Crime & Justice — center col */}
-          {cleanCrimeNews.length > 0 && (
+          {/* National News — center col (avoiding duplicating Crime showcase above) */}
+          {cleanNationNews.length > 0 && (
             <div className="lg:col-span-4 pt-4 px-4 lg:px-0 lg:border-l lg:border-l-gray-200 lg:pl-6">
               <div className="flex items-center justify-between mb-3 border-b-2 border-gray-800 pb-2">
-                <h2 className="text-lg font-black text-gray-900">{t('crimeAndJustice') || 'Crime & Justice'}</h2>
-                <button onClick={() => handleCategoryClick('crime')} className="text-red-600 text-xs font-bold hover:underline flex items-center gap-0.5">{t('viewAll') || 'View All'} <ChevronRight className="w-3.5 h-3.5" /></button>
+                <h2 className="text-lg font-black text-gray-900">{t('nationalNews') || 'National News'}</h2>
+                <button onClick={() => handleCategoryClick('nation')} className="text-red-600 text-xs font-bold hover:underline flex items-center gap-0.5">{t('viewAll') || 'View All'} <ChevronRight className="w-3.5 h-3.5" /></button>
               </div>
-              {cleanCrimeNews[0] && (
-                <div onClick={() => handleNewsClick(cleanCrimeNews[0])} className="cursor-pointer group mb-3">
+              {cleanNationNews[0] && (
+                <div onClick={() => handleNewsClick(cleanNationNews[0])} className="cursor-pointer group mb-3">
                   <div className="relative aspect-video overflow-hidden bg-gray-100 mb-2 rounded-lg">
-                    <Image src={proxyImageUrl(resolveNewsImage(cleanCrimeNews[0]))} alt="Crime" fill className="object-cover w-full h-full" onError={fallbackNewsImage} />
-                    <Badge className="absolute top-2 left-2 bg-gray-900 text-white border-none text-[9px] font-black uppercase px-2 py-0.5 tracking-wider rounded-sm">{t('crime') || 'Crime'}</Badge>
+                    <Image src={proxyImageUrl(resolveNewsImage(cleanNationNews[0]))} alt="National News" fill className="object-cover w-full h-full" onError={fallbackNewsImage} />
+                    <Badge className="absolute top-2 left-2 bg-gray-900 text-white border-none text-[9px] font-black uppercase px-2 py-0.5 tracking-wider rounded-sm">{t('nation') || 'Nation'}</Badge>
                   </div>
-                  <h3 className="font-bold text-[14px] leading-tight group-hover:text-red-600 transition-colors mb-1">{getLocalizedText(cleanCrimeNews[0].title, language)}</h3>
-                  <SafeDate date={cleanCrimeNews[0].publishedAt} format="short" showClock={true} className="text-[10px] text-gray-400 flex items-center gap-1" />
+                  <h3 className="font-bold text-[14px] leading-[1.42] group-hover:text-red-600 transition-colors mb-1">{getLocalizedText(cleanNationNews[0].title, language)}</h3>
+                  <SafeDate date={cleanNationNews[0].publishedAt} format="short" showClock={true} className="text-[10px] text-gray-400 flex items-center gap-1" />
                 </div>
               )}
               <div className="space-y-0">
-                {cleanCrimeNews.slice(1, 3).map((item, idx) => (
+                {cleanNationNews.slice(1, 3).map((item, idx) => (
                   <div key={item.id} onClick={() => handleNewsClick(item)} className={`flex gap-3 cursor-pointer group py-3 ${idx < 1 ? 'border-b border-gray-100' : ''}`}>
                     <div className="relative w-24 h-16 flex-shrink-0 overflow-hidden bg-gray-100 rounded-md">
                       <Image src={proxyImageUrl(resolveNewsImage(item))} alt={getLocalizedText(item.title, language)} fill className="object-cover w-full h-full" onError={fallbackNewsImage} />
@@ -1625,21 +1595,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
         </section>
       )}
 
-      {/* CRIME SECTION — Mobile only (desktop is inside Politics/Crime side-by-side above) */}
-      {cleanCrimeNews.length > 0 && (
-        <section className="mb-10 w-full px-4 lg:hidden">
-          <div className="mag-section-header mb-4">
-            <h2 className="text-3xl font-heading font-black tracking-tighter">
-              <span className="text-red-700">{t('crime') || 'Crime'}</span> &amp; {t('justice') || 'Justice'}
-            </h2>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-0 md:gap-10">
-            {cleanCrimeNews.slice(0, 2).map((item) => (
-              <NewsBox key={item.id} item={item} onClick={handleNewsClick} language={language} />
-            ))}
-          </div>
-        </section>
-      )}
+      {/* Crime showcase above already covers mobile & desktop Crime news without duplicating here */}
 
       {/* DESKTOP: business ad (1200×628) — separate spot further down, natural shape */}
       {businessAdSettings?.enabled && businessAdSettings.imageUrl && (
