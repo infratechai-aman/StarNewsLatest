@@ -12,7 +12,18 @@ import { getCache, setCache, purgeCache, invalidateCache } from '../../lib/cache
 import { rateLimit } from '../../lib/rateLimit.js'
 import { getProxiedImageUrl } from '../../lib/imageProxy.js'
 import { ROLES } from '../../lib/roles.js'
-import { chunkText, isLocalizedComplete, normalizeLocalized } from '../../lib/translation.js'
+import {
+  chunkText,
+  isLocalizedComplete,
+  normalizeLocalized,
+  translateToTarget,
+  translateText,
+  translateTextWithMeta,
+  getAuthoredText,
+  getMaxLocalizedLength,
+  localizeArticleFields,
+} from '../../lib/translation.js'
+import { findLetterboxCropBounds } from '../../lib/bannerTrim.js'
 
 // ---------- YouTube ----------
 test('extractYouTubeId handles all common URL shapes', () => {
@@ -235,4 +246,157 @@ test('parseFacebookVideoMeta detects landscape reels and portrait reels accurate
 
   assert.equal(parseFacebookVideoMeta(''), null)
   assert.equal(parseFacebookVideoMeta('<div>no video dimensions</div>'), null)
+})
+
+test('translateToTarget preserves img, YouTube, Facebook embeds, and div/anchor HTML', async () => {
+  const originalFetch = globalThis.fetch
+  try {
+    globalThis.fetch = async (url) => {
+      const q = new URL(url).searchParams.get('q') || ''
+      return {
+        ok: true,
+        json: async () => [[[`[TR:${q}]`]], null, 'hi'],
+      }
+    }
+
+    const html =
+      '<div>पुणे अपडेट</div>' +
+      '<div><img src="/api/file/photo1" alt="photo">देखें <a href="https://starnewsindia.in">लिंक</a></div>' +
+      '<figure class="yt-embed" title="youtube:dQw4w9WgXcQ" contenteditable="false"><img src="https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg" alt="YouTube video"></figure>' +
+      '<figure class="fb-embed" title="facebook:https%3A%2F%2Fwww.facebook.com%2Freel%2F123456%2F" contenteditable="false"><img src="/api/file/fbthumb" alt="Facebook video"></figure>' +
+      '<p><img src="/api/file/photo2" alt="solo"></p>'
+
+    const res = await translateToTarget(html, 'en', 'hi')
+    assert.ok(res.translated.includes('<img src="/api/file/photo1" alt="photo">'))
+    assert.ok(res.translated.includes('<a href="https://starnewsindia.in">[TR:लिंक]</a>'))
+    assert.ok(res.translated.includes('<figure class="yt-embed" title="youtube:dQw4w9WgXcQ" contenteditable="false">'))
+    assert.ok(res.translated.includes('<figure class="fb-embed" title="facebook:https%3A%2F%2Fwww.facebook.com%2Freel%2F123456%2F" contenteditable="false">'))
+    assert.ok(res.translated.includes('<p><img src="/api/file/photo2" alt="solo"></p>'))
+    assert.ok(res.translated.includes('<div>[TR:पुणे अपडेट]</div>'))
+
+    const onlyMedia = '<figure class="yt-embed" title="youtube:dQw4w9WgXcQ" contenteditable="false"><img src="https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg" alt="YouTube video"></figure>'
+    const mediaRes = await translateToTarget(onlyMedia, 'en', 'hi')
+    assert.equal(mediaRes.translated, onlyMedia)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('translateTextWithMeta respects explicit sourceLanguage and prevents Devanagari from detecting as en', async () => {
+  const originalFetch = globalThis.fetch
+  const calls = []
+  try {
+    globalThis.fetch = async (url) => {
+      const u = new URL(url)
+      const sl = u.searchParams.get('sl')
+      const tl = u.searchParams.get('tl')
+      const q = u.searchParams.get('q') || ''
+      calls.push({ sl, tl, q })
+      return {
+        ok: true,
+        json: async () => [[[`${tl}:${q}`]], null, sl === 'auto' ? 'en' : sl],
+      }
+    }
+
+    // Explicit Marathi stays Marathi without auto overwrite
+    const marathiInput = 'पुण्यात मुसळधार पाऊस'
+    const mrMeta = await translateTextWithMeta(marathiInput, 'mr')
+    assert.equal(mrMeta.sourceLanguage, 'mr')
+    assert.equal(mrMeta.translations.mr, marathiInput)
+    assert.equal(mrMeta.translations.en, `en:${marathiInput}`)
+    assert.equal(mrMeta.translations.hi, `hi:${marathiInput}`)
+    assert.ok(calls.every((c) => c.sl === 'mr'), 'explicit mr should pass sl=mr to targets')
+
+    calls.length = 0
+    // Devanagari text whose first word is English must not misclassify as English
+    const mixedHindi = 'RBI MPC Meeting: दिसंबर में बड़ा फैसला'
+    const autoMeta = await translateTextWithMeta(mixedHindi, 'auto')
+    assert.equal(autoMeta.sourceLanguage, 'hi')
+    assert.equal(autoMeta.translations.hi, mixedHindi)
+    assert.equal(autoMeta.translations.en, `en:${mixedHindi}`)
+
+    // Explicit Hindi must not be wiped to auto when Devanagari is present
+    const hiTranslations = await translateText('आज की ताजा खबर', 'hi')
+    assert.equal(hiTranslations.hi, 'आज की ताजा खबर')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('getAuthoredText, getMaxLocalizedLength, and localizeArticleFields preserve upload language', async () => {
+  const originalFetch = globalThis.fetch
+  try {
+    globalThis.fetch = async (url) => {
+      const u = new URL(url)
+      const sl = u.searchParams.get('sl')
+      const tl = u.searchParams.get('tl')
+      const q = u.searchParams.get('q') || ''
+      const detected = sl === 'auto' ? (/[\u0900-\u097F]/.test(q) ? 'mr' : 'en') : sl
+      return {
+        ok: true,
+        json: async () => [[[`${tl}:${q}`]], null, detected],
+      }
+    }
+
+    const localizedObj = { en: 'English Title', hi: 'हिंदी शीर्षक', mr: 'मराठी शीर्षक' }
+    assert.equal(getAuthoredText(localizedObj, 'mr'), 'मराठी शीर्षक')
+    assert.equal(getAuthoredText(localizedObj, 'hi'), 'हिंदी शीर्षक')
+    assert.equal(getAuthoredText(localizedObj, 'en'), 'English Title')
+    assert.equal(getAuthoredText(localizedObj), 'हिंदी शीर्षक')
+
+    assert.equal(getMaxLocalizedLength('abc'), 3)
+    assert.equal(getMaxLocalizedLength(localizedObj), 'English Title'.length)
+
+    // Mixed English headline + Marathi body under auto anchors on Marathi body
+    const res = await localizeArticleFields({
+      title: 'Pune Update',
+      content: '<p>पुण्यातील महत्त्वाची बातमी</p>',
+      sourceLanguage: 'auto',
+    })
+    assert.equal(res.sourceLanguage, 'mr')
+    assert.equal(res.title.en, 'Pune Update')
+    assert.equal(res.content.mr, '<p>पुण्यातील महत्त्वाची बातमी</p>')
+
+    // Marathi headline containing English words preserves exact headline in mr
+    const mixedRes = await localizeArticleFields({
+      title: 'RBI MPC: पुण्यात महत्त्वाची बैठक',
+      content: '<p>पुण्यातील महत्त्वाची बातमी</p>',
+      sourceLanguage: 'mr',
+    })
+    assert.equal(mixedRes.sourceLanguage, 'mr')
+    assert.equal(mixedRes.title.mr, 'RBI MPC: पुण्यात महत्त्वाची बैठक')
+    assert.equal(mixedRes.content.mr, '<p>पुण्यातील महत्त्वाची बातमी</p>')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('findLetterboxCropBounds detects top/bottom black padding without trimming full-bleed banners', () => {
+  const w = 100
+  const h = 40
+  // Banner with 10px black top bar (0..9), colorful middle (10..29), 10px black bottom bar (30..39)
+  const padded = new Uint8ClampedArray(w * h * 4)
+  for (let y = 10; y < 30; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4
+      padded[idx] = 220
+      padded[idx + 1] = 20
+      padded[idx + 2] = 40
+      padded[idx + 3] = 255
+    }
+  }
+  assert.deepEqual(findLetterboxCropBounds(padded, w, h), { x: 0, y: 10, width: 100, height: 20 })
+
+  // Full-bleed banner with dark navy gradient background must not be cropped
+  const fullBleed = new Uint8ClampedArray(w * h * 4)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4
+      fullBleed[idx] = 10
+      fullBleed[idx + 1] = 35
+      fullBleed[idx + 2] = 95
+      fullBleed[idx + 3] = 255
+    }
+  }
+  assert.equal(findLetterboxCropBounds(fullBleed, w, h), null)
 })

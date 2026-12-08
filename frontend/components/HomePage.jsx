@@ -10,6 +10,7 @@ import { news } from '@/lib/api'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { getLocalizedText } from '@/lib/newsData'
 import { proxyImageUrl } from '@/lib/imageProxy'
+import { trimImageElementLetterbox } from '@/lib/bannerTrim'
 import {
   getPremiumAdSettings,
   getSidebarAdSettings,
@@ -469,6 +470,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
 
   // Admin content settings
   const [premiumAdSettings, setPremiumAdSettings] = useState({ enabled: true, imageUrl: '', linkUrl: '', title: '' })
+  const [trimmedBannerMap, setTrimmedBannerMap] = useState({})
   const [sidebarAdSettings, setSidebarAdSettings] = useState({ enabled: true, items: [] })
   const [articleAdSettings, setArticleAdSettings] = useState({
     banner: { enabled: true, imageUrl: '', linkUrl: '', title: 'Advertise Your Business' },
@@ -823,26 +825,57 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
 
       {/* PREMIUM AD BANNER - ABSOLUTE TOP */}
       {premiumAdSettings?.enabled && (
-        <div className={`z-40 relative bg-gradient-to-r from-gray-900 via-red-900 to-gray-900 shadow-xl premium-ad-banner mt-3 md:mt-4 md:mb-4 mb-4 w-full overflow-hidden rounded-none md:rounded-2xl md:mx-auto md:max-w-7xl flex flex-col justify-center ${premiumAdSettings.imageUrl ? '' : 'h-[100px] sm:h-[130px] md:h-40'}`}>
+        <div className={`z-40 relative bg-gradient-to-r from-gray-900 via-red-900 to-gray-900 shadow-xl premium-ad-banner mt-3 md:mt-4 md:mb-4 mb-4 w-full overflow-hidden rounded-none md:rounded-2xl md:mx-auto md:max-w-7xl flex flex-col justify-center ${premiumAdSettings.imageUrl || premiumAdSettings.desktopImageUrl ? '' : 'h-[100px] sm:h-[130px] md:h-40'}`}>
           {(premiumAdSettings.imageUrl || premiumAdSettings.desktopImageUrl) ? (() => {
-            // Separate desktop banner (1280×160) when the admin uploaded one; otherwise the
-            // mobile banner (1200×220) is shown whole on desktop too, with blurred sides.
-            const mobileSrc = proxyImageUrl(premiumAdSettings.imageUrl || premiumAdSettings.desktopImageUrl)
-            const desktopSrc = premiumAdSettings.desktopImageUrl ? proxyImageUrl(premiumAdSettings.desktopImageUrl) : null
+            // If only a custom Desktop banner was uploaded (leaving the old default mobile placeholder),
+            // reuse the custom banner on mobile too; otherwise honor separate mobile & desktop creatives.
+            const hasCustomDesktop = Boolean(premiumAdSettings.desktopImageUrl)
+            const isDefaultPlaceholder = !premiumAdSettings.imageUrl || premiumAdSettings.imageUrl.includes('picsum.photos/seed/ad1')
+            const rawMobile = (!hasCustomDesktop || !isDefaultPlaceholder)
+              ? (premiumAdSettings.imageUrl || premiumAdSettings.desktopImageUrl)
+              : premiumAdSettings.desktopImageUrl
+            const rawDesktop = premiumAdSettings.desktopImageUrl || null
+            const rawMobileSrc = proxyImageUrl(rawMobile)
+            const rawDesktopSrc = rawDesktop ? proxyImageUrl(rawDesktop) : null
+            const displayMobileSrc = trimmedBannerMap[rawMobileSrc] || rawMobileSrc
+            const displayDesktopSrc = rawDesktopSrc ? (trimmedBannerMap[rawDesktopSrc] || rawDesktopSrc) : null
+
+            const handleBannerLoad = (e) => {
+              const img = e.currentTarget
+              const loadedSrc = img.currentSrc || img.src || ''
+              if (!loadedSrc || loadedSrc.startsWith('data:')) return
+              let key = ''
+              try {
+                const u = new URL(loadedSrc)
+                key = u.origin === window.location.origin ? (u.pathname + u.search) : loadedSrc
+              } catch {
+                key = loadedSrc
+              }
+              const targetKey = (rawDesktopSrc && (key === rawDesktopSrc || loadedSrc === rawDesktopSrc))
+                ? rawDesktopSrc
+                : rawMobileSrc
+              if (trimmedBannerMap[targetKey]) return
+              const cropped = trimImageElementLetterbox(img)
+              if (cropped) {
+                setTrimmedBannerMap((prev) => (prev[targetKey] ? prev : { ...prev, [targetKey]: cropped }))
+              }
+            }
+
             return (
               <a href={premiumAdSettings.linkUrl || '#'} target="_blank" rel="noopener noreferrer" className="relative block w-full">
                 <picture>
-                  {desktopSrc && <source media="(min-width: 1024px)" srcSet={desktopSrc} />}
+                  {displayDesktopSrc && <source media="(min-width: 1024px)" srcSet={displayDesktopSrc} />}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={mobileSrc} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-50 pointer-events-none" />
+                  <img src={displayMobileSrc} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-50 pointer-events-none" />
                 </picture>
                 <picture>
-                  {desktopSrc && <source media="(min-width: 1024px)" srcSet={desktopSrc} />}
+                  {displayDesktopSrc && <source media="(min-width: 1024px)" srcSet={displayDesktopSrc} />}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={mobileSrc}
+                    src={displayMobileSrc}
+                    onLoad={handleBannerLoad}
                     alt={premiumAdSettings.title || 'Advertisement'}
-                    className={`relative block w-full h-auto max-h-[180px] sm:max-h-[200px] object-contain mx-auto ${desktopSrc ? 'lg:max-h-[200px]' : 'lg:max-h-[120px] [@media(min-width:1024px)_and_(min-height:880px)]:max-h-[160px]'}`}
+                    className="relative block w-full h-auto max-h-[220px] sm:max-h-[260px] lg:max-h-[320px] object-contain mx-auto"
                   />
                 </picture>
               </a>

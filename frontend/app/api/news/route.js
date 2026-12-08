@@ -2,7 +2,7 @@ import { withDeadline } from '@/lib/deadline'
 import { NextResponse } from 'next/server'
 import { getDb } from '@/lib/firebaseAdmin'
 import { getCurrentUser, hasRole, ROLES } from '@/lib/auth'
-import { translateText } from '@/lib/translation'
+import { localizeArticleFields, getMaxLocalizedLength } from '@/lib/translation'
 import { resolveFacebookShareUrl } from '@/lib/facebook'
 import { getCache, setCache, purgeCache } from '@/lib/cache'
 
@@ -198,42 +198,40 @@ export async function POST(request) {
         }
 
         const body = await request.json()
-        const { title, content, categoryId, city, mainImage, galleryImages, videoUrl, youtubeUrl, facebookUrl, tags, metaDescription, status, genre } = body
+        const { title, content, sourceLanguage, categoryId, city, mainImage, galleryImages, videoUrl, youtubeUrl, facebookUrl, tags, metaDescription, status, genre } = body
 
         if (!title || !content || !categoryId) {
             return NextResponse.json({ error: 'Title, content and category required' }, { status: 400 })
         }
 
-        // Content size limits
-        const titleStr = typeof title === 'string' ? title : JSON.stringify(title)
-        const contentStr = typeof content === 'string' ? content : JSON.stringify(content)
-        if (titleStr.length > 500) {
+        // Content size limits (per language variant)
+        if (getMaxLocalizedLength(title) > 500) {
             return NextResponse.json({ error: 'Title must be under 500 characters' }, { status: 400 })
         }
-        if (contentStr.length > 500000) {
+        if (getMaxLocalizedLength(content) > 500000) {
             return NextResponse.json({ error: 'Content too large (max 500KB)' }, { status: 400 })
         }
 
         const approvalStatus = status === 'submit' ? 'pending' : 'draft'
 
-        // Auto-translate Title, Content, and Meta Description (auto-detects Hindi/English)
-        const translatedTitle = await translateText(title);
-        const translatedContent = await translateText(content);
-        const translatedMeta = metaDescription && typeof metaDescription === 'string'
-            ? await translateText(metaDescription)
-            : (metaDescription || '');
-
-        const resolvedFacebookUrl = facebookUrl
-            ? ((await resolveFacebookShareUrl(facebookUrl)) || '')
-            : ''
+        const [localized, resolvedFacebookUrl] = await Promise.all([
+            localizeArticleFields({
+                title,
+                content,
+                metaDescription: metaDescription || '',
+                sourceLanguage: sourceLanguage || 'auto',
+            }),
+            facebookUrl ? resolveFacebookShareUrl(facebookUrl).then(u => u || '') : Promise.resolve(''),
+        ])
 
         // Fetch Category Name for denormalization
         const catDoc = await db.collection('news_categories').doc(categoryId).get()
         const categoryName = catDoc.exists ? catDoc.data().name : ''
 
         const newArticle = {
-            title: translatedTitle,
-            content: translatedContent,
+            title: localized.title,
+            content: localized.content,
+            sourceLanguage: localized.sourceLanguage,
             categoryId,
             category: categoryName, // Denormalized
             city: city || '',
@@ -244,7 +242,7 @@ export async function POST(request) {
             youtubeUrl,
             facebookUrl: resolvedFacebookUrl,
             tags: tags || [],
-            metaDescription: translatedMeta,
+            metaDescription: localized.metaDescription,
             authorId: user.userId,
             authorName: user.name || user.email, // Denormalized
             approvalStatus,

@@ -2,7 +2,7 @@ import { getDb } from '@/lib/firebaseAdmin';
 import { requireReporterOrAdmin, isSuperAdmin } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import { purgeCache } from '@/lib/cache';
-import { translateText } from '@/lib/translation';
+import { localizeArticleFields } from '@/lib/translation';
 import { resolveFacebookShareUrl } from '@/lib/facebook';
 
 const purgeNewsCaches = () => { ['news_', 'admin_news_list_', 'admin_pending', 'admin_stats', 'admin_reporters_with_stats'].forEach(k => purgeCache(k)); };
@@ -10,9 +10,10 @@ const purgeNewsCaches = () => { ['news_', 'admin_news_list_', 'admin_pending', '
 
 // Whitelist of allowed fields for reporter news updates
 const ALLOWED_UPDATE_FIELDS = [
-    'title', 'content', 'categoryId', 'category', 'city',
+    'title', 'content', 'sourceLanguage', 'categoryId', 'category', 'city',
     'mainImage', 'galleryImages', 'videoUrl', 'youtubeUrl', 'facebookUrl',
-    'tags', 'metaDescription', 'authorName', 'thumbnailUrl', 'featured'
+    'tags', 'metaDescription', 'authorName', 'thumbnailUrl', 'thumbnails',
+    'featured', 'showOnHome'
 ];
 
 export async function DELETE(request, { params }) {
@@ -90,15 +91,19 @@ export async function PUT(request, { params }) {
                 : '';
         }
 
-        // Ensure title, content, and metaDescription stay translated across EN/HI/MR
-        if (updateData.title !== undefined) {
-            updateData.title = await translateText(updateData.title);
-        }
-        if (updateData.content !== undefined) {
-            updateData.content = await translateText(updateData.content);
-        }
-        if (updateData.metaDescription && typeof updateData.metaDescription === 'string') {
-            updateData.metaDescription = await translateText(updateData.metaDescription);
+        // Ensure title, content, and metaDescription stay translated under consistent sourceLanguage
+        if (updateData.title !== undefined || updateData.content !== undefined || updateData.metaDescription !== undefined) {
+            const localized = await localizeArticleFields({
+                title: updateData.title !== undefined ? updateData.title : docData.title,
+                content: updateData.content !== undefined ? updateData.content : docData.content,
+                metaDescription: updateData.metaDescription !== undefined ? updateData.metaDescription : (docData.metaDescription || ''),
+                existing: docData,
+                sourceLanguage: updateData.sourceLanguage || docData.sourceLanguage || 'auto',
+            });
+            if (updateData.title !== undefined) updateData.title = localized.title;
+            if (updateData.content !== undefined) updateData.content = localized.content;
+            if (updateData.metaDescription !== undefined) updateData.metaDescription = localized.metaDescription;
+            updateData.sourceLanguage = localized.sourceLanguage;
         }
 
         // Force pending on resave

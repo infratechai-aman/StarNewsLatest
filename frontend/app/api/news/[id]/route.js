@@ -2,7 +2,7 @@ import { withDeadline } from '@/lib/deadline'
 import { NextResponse } from 'next/server'
 import { getDb } from '@/lib/firebaseAdmin'
 import { getCurrentUser, hasRole, ROLES, isSuperAdmin } from '@/lib/auth'
-import { translateText } from '@/lib/translation'
+import { localizeArticleFields } from '@/lib/translation'
 import { resolveFacebookShareUrl } from '@/lib/facebook'
 
 export async function GET(request, { params }) {
@@ -84,12 +84,19 @@ export async function PUT(request, { params }) {
                 : ''
         }
 
-        // Auto-translate if title or content is provided as a string
-        if (body.title && typeof body.title === 'string') {
-            updateData.title = await translateText(body.title);
-        }
-        if (body.content && typeof body.content === 'string') {
-            updateData.content = await translateText(body.content);
+        // Translate string fields consistently under authored/detected sourceLanguage
+        if (body.title !== undefined || body.content !== undefined || body.metaDescription !== undefined) {
+            const localized = await localizeArticleFields({
+                title: body.title !== undefined ? body.title : currentData.title,
+                content: body.content !== undefined ? body.content : currentData.content,
+                metaDescription: body.metaDescription !== undefined ? body.metaDescription : (currentData.metaDescription || ''),
+                existing: currentData,
+                sourceLanguage: body.sourceLanguage || currentData.sourceLanguage || 'auto',
+            })
+            if (body.title !== undefined) updateData.title = localized.title
+            if (body.content !== undefined) updateData.content = localized.content
+            if (body.metaDescription !== undefined) updateData.metaDescription = localized.metaDescription
+            updateData.sourceLanguage = localized.sourceLanguage
         }
 
         // Status handling: if reporter updates, reset to pending?

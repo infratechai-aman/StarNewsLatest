@@ -2,7 +2,7 @@ import { getDb } from '@/lib/firebaseAdmin';
 import { requireSuperAdmin } from '@/lib/auth';
 import { enforceFeaturedLimit } from '@/lib/featured';
 import { NextResponse } from 'next/server';
-import { translateText } from '@/lib/translation';
+import { localizeArticleFields } from '@/lib/translation';
 import { resolveFacebookShareUrl } from '@/lib/facebook';
 import { purgeCache } from '@/lib/cache';
 
@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 // Whitelist of allowed fields for news updates
 const ALLOWED_NEWS_FIELDS = [
-    'title', 'content', 'categoryId', 'category', 'city',
+    'title', 'content', 'sourceLanguage', 'categoryId', 'category', 'city',
     'mainImage', 'galleryImages', 'videoUrl', 'youtubeUrl', 'facebookUrl',
     'tags', 'metaDescription', 'authorName', 'thumbnailUrl',
     'featured', 'approvalStatus', 'active', 'genre',
@@ -57,12 +57,20 @@ export async function PUT(request, { params }) {
             return NextResponse.json({ error: 'Article not found' }, { status: 404 });
         }
 
-        // Auto-translate if strings provided
-        if (updateData.title && typeof updateData.title === 'string') {
-            updateData.title = await translateText(updateData.title);
-        }
-        if (updateData.content && typeof updateData.content === 'string') {
-            updateData.content = await translateText(updateData.content);
+        // Translate string fields consistently under authored/detected sourceLanguage
+        const existingData = doc.data() || {};
+        if (updateData.title !== undefined || updateData.content !== undefined || updateData.metaDescription !== undefined) {
+            const localized = await localizeArticleFields({
+                title: updateData.title !== undefined ? updateData.title : existingData.title,
+                content: updateData.content !== undefined ? updateData.content : existingData.content,
+                metaDescription: updateData.metaDescription !== undefined ? updateData.metaDescription : (existingData.metaDescription || ''),
+                existing: existingData,
+                sourceLanguage: updateData.sourceLanguage || existingData.sourceLanguage || 'auto',
+            });
+            if (updateData.title !== undefined) updateData.title = localized.title;
+            if (updateData.content !== undefined) updateData.content = localized.content;
+            if (updateData.metaDescription !== undefined) updateData.metaDescription = localized.metaDescription;
+            updateData.sourceLanguage = localized.sourceLanguage;
         }
 
         // Clean up protected fields that shouldn't be modified via update

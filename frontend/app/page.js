@@ -48,6 +48,7 @@ async function fetchInitialNews() {
       return {
         id: doc.id,
         title: data.title || '',
+        sourceLanguage: data.sourceLanguage || '',
         category: data.category || data.categoryId || '',
         categoryId: data.categoryId || '',
         city: data.city || '',

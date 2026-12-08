@@ -5,7 +5,7 @@ import { purgeCache } from '@/lib/cache';
 
 const purgeNewsCaches = () => { ['news_', 'admin_news_list_', 'admin_pending', 'admin_stats', 'admin_reporters_with_stats'].forEach(k => purgeCache(k)); };
 
-import { translateText } from '@/lib/translation';
+import { localizeArticleFields, getMaxLocalizedLength } from '@/lib/translation';
 import { resolveFacebookShareUrl } from '@/lib/facebook';
 
 // GET: My Submitted News
@@ -58,26 +58,27 @@ export async function POST(request) {
 
     try {
         const body = await request.json();
-        const { title, content, categoryId, category, city, mainImage, galleryImages, videoUrl, youtubeUrl, facebookUrl, tags, metaDescription, authorName, thumbnailUrl, featured } = body;
+        const { title, content, sourceLanguage, categoryId, category, city, mainImage, galleryImages, videoUrl, youtubeUrl, facebookUrl, tags, metaDescription, authorName, thumbnailUrl, thumbnails, featured, showOnHome } = body;
 
         // Content size limits
         if (!title || !content) {
             return NextResponse.json({ error: 'Title and content are required' }, { status: 400 });
         }
-        if (title.length > 500) {
+        if (getMaxLocalizedLength(title) > 500) {
             return NextResponse.json({ error: 'Title must be under 500 characters' }, { status: 400 });
         }
-        if (content.length > 500000) {
+        if (getMaxLocalizedLength(content) > 500000) {
             return NextResponse.json({ error: 'Content too large (max 500KB)' }, { status: 400 });
         }
 
-        // Auto-translate Title, Content, and Meta Description (parallel for speed)
-        const [translatedTitle, translatedContent, translatedMeta, resolvedFacebookUrl] = await Promise.all([
-            translateText(title),
-            translateText(content),
-            metaDescription && typeof metaDescription === 'string'
-                ? translateText(metaDescription)
-                : Promise.resolve(metaDescription || ''),
+        // Localize consistently under authored/detected sourceLanguage
+        const [localized, resolvedFacebookUrl] = await Promise.all([
+            localizeArticleFields({
+                title,
+                content,
+                metaDescription: metaDescription || '',
+                sourceLanguage: sourceLanguage || 'auto',
+            }),
             facebookUrl
                 ? resolveFacebookShareUrl(facebookUrl).then(u => u || '')
                 : Promise.resolve('')
@@ -87,8 +88,9 @@ export async function POST(request) {
         let finalCategoryId = categoryId || category;
 
         const newArticle = {
-            title: translatedTitle,
-            content: translatedContent,
+            title: localized.title,
+            content: localized.content,
+            sourceLanguage: localized.sourceLanguage,
             categoryId: finalCategoryId,
             city: city || '',
             genre: 'breaking',
@@ -98,12 +100,14 @@ export async function POST(request) {
             youtubeUrl: youtubeUrl || '',
             facebookUrl: resolvedFacebookUrl,
             tags: tags || [],
-            metaDescription: translatedMeta,
+            metaDescription: localized.metaDescription,
             authorId: authResult.user.userId,
             authorEmail: authResult.user.email || '',
             authorName: authorName || authResult.user.name || '',
             thumbnailUrl: thumbnailUrl || '',
+            thumbnails: thumbnails || (thumbnailUrl ? [thumbnailUrl] : []),
             featured: featured || false,
+            showOnHome: showOnHome !== false,
             approvalStatus: 'pending',
             active: false,
             createdAt: new Date().toISOString(),

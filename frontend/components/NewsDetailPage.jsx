@@ -14,7 +14,7 @@ import DOMPurify from 'dompurify'
 import { formatArticleHtml, stripMarkdown, repairGluedText } from '@/lib/articleFormat'
 import { proxyImageUrl } from '@/lib/imageProxy'
 import { extractYouTubeId } from '@/lib/youtube'
-import { getFacebookEmbedUrl } from '@/lib/facebook'
+import { getFacebookEmbedUrl, normalizeFacebookVideoUrl, isFacebookReel } from '@/lib/facebook'
 import { translateToTarget } from '@/lib/translation'
 import ReadingProgress from './ReadingProgress'
 
@@ -67,14 +67,33 @@ function sanitizeHtml(html) {
     // Editor caption text never shows to readers
     .replace(/<figcaption>\s*▶?\s*YouTube video\s*<\/figcaption>/gi, '')
     .replace(/<p>\s*▶?\s*YouTube video\s*<\/p>/gi, '');
-  // Editor YouTube blocks become a player (the id is validated, the iframe is ours).
-  return dedupeVideos(clean.replace(/<figure[^>]*class="yt-embed"[^>]*title="youtube:([A-Za-z0-9_-]{11})"[^>]*>[\s\S]*?<\/figure>/g,
-    (_, id) => `<div class="yt-embed-player"><iframe src="https://www.youtube-nocookie.com/embed/${id}?rel=0&playsinline=1" title="YouTube video" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>`));
+  // Editor YouTube & Facebook blocks become live players (validated IDs/URLs, iframes are ours).
+  const withVideos = clean
+    .replace(
+      /<figure[^>]*class="[^"]*\byt-embed\b[^"]*"[^>]*title="youtube:([A-Za-z0-9_-]{11})"[^>]*>[\s\S]*?<\/figure>/g,
+      (_, id) => `<div class="yt-embed-player"><iframe src="https://www.youtube-nocookie.com/embed/${id}?rel=0&playsinline=1" title="YouTube video" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>`
+    )
+    .replace(
+      /<figure[^>]*class="([^"]*\bfb-embed\b[^"]*)"[^>]*title="facebook:([^"]+)"[^>]*>[\s\S]*?<\/figure>/g,
+      (_, cls, encodedUrl) => {
+        let rawUrl = encodedUrl
+        try { rawUrl = decodeURIComponent(encodedUrl) } catch {}
+        const normalized = normalizeFacebookVideoUrl(rawUrl)
+        const embedSrc = normalized ? getFacebookEmbedUrl(normalized) : null
+        if (!embedSrc) return ''
+        const reel = /\bfb-embed-reel\b/.test(cls) || isFacebookReel(normalized)
+        const safeSrc = embedSrc.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+        return `<div class="fb-embed-player${reel ? ' fb-embed-reel' : ''}"><iframe src="${safeSrc}" title="Facebook video" loading="lazy" scrolling="no" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>`
+      }
+    )
+  return dedupeVideos(withVideos)
 }
 
 // Same video twice in a row (split block, or pasted twice) is shown once.
 function dedupeVideos(html) {
-  return html.replace(/(<div class="yt-embed-player"><iframe src="https:\/\/www\.youtube-nocookie\.com\/embed\/([A-Za-z0-9_-]{11})[^"]*"[^>]*><\/iframe><\/div>)((?:\s|<p>(?:\s|<br\s*\/?>|&nbsp;)*<\/p>|<figure[^>]*>\s*<\/figure>)*)<div class="yt-embed-player"><iframe src="https:\/\/www\.youtube-nocookie\.com\/embed\/\2[^"]*"[^>]*><\/iframe><\/div>/g, '$1$3')
+  return html
+    .replace(/(<div class="yt-embed-player"><iframe src="https:\/\/www\.youtube-nocookie\.com\/embed\/([A-Za-z0-9_-]{11})[^"]*"[^>]*><\/iframe><\/div>)((?:\s|<p>(?:\s|<br\s*\/?>|&nbsp;)*<\/p>|<figure[^>]*>\s*<\/figure>)*)<div class="yt-embed-player"><iframe src="https:\/\/www\.youtube-nocookie\.com\/embed\/\2[^"]*"[^>]*><\/iframe><\/div>/g, '$1$3')
+    .replace(/(<div class="fb-embed-player[^"]*"><iframe src="([^"]+)"[^>]*><\/iframe><\/div>)((?:\s|<p>(?:\s|<br\s*\/?>|&nbsp;)*<\/p>|<figure[^>]*>\s*<\/figure>)*)<div class="fb-embed-player[^"]*"><iframe src="\2"[^>]*><\/iframe><\/div>/g, '$1$3')
 }
 
 // Share buttons: links point at /news/<id>, which serves preview tags (headline + photo).
@@ -261,11 +280,13 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
       return paras.filter((p, i) => i > 0 && (/^[।॥.,;:]/.test(p) || (p.length < 45 && /[.।]$/.test(p)) || /^(Is|Are|Was|Were|Has|Have|Had|Will|Can)\b/.test(p))).length
     }
     const looksBroken = (txt) => brokenScore(txt) >= 2
-    // Translate from the cleanest stored language version.
+    // Translate from the authored language first when available, falling back to cleanest stored version.
     const extractSource = (raw) => {
       if (typeof raw === 'string') return raw.trim()
       if (!raw || typeof raw !== 'object') return ''
-      const versions = ['hi', 'mr', 'en'].map((k) => (raw[k] || '').trim()).filter(Boolean)
+      const preferred = activeArticle?.sourceLanguage
+      const order = [preferred, 'hi', 'mr', 'en'].filter((k, i, arr) => k && arr.indexOf(k) === i)
+      const versions = order.map((k) => (raw[k] || '').trim()).filter(Boolean)
       versions.sort((a, b) => brokenScore(a) - brokenScore(b))
       return repairGluedText(versions[0] || '')
     }
@@ -349,7 +370,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
     return () => {
       isCancelled = true
     }
-  }, [activeArticle?.id, language, activeArticle?.title, activeArticle?.metaDescription, activeArticle?.content])
+  }, [activeArticle?.id, language, activeArticle?.title, activeArticle?.metaDescription, activeArticle?.content, activeArticle?.sourceLanguage])
 
   // Get localized content with dynamic fallback
   // Early return only after every hook has run (rules of hooks)

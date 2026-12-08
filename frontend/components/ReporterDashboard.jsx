@@ -19,11 +19,10 @@ import { INDIAN_CITIES_SORTED } from '@/lib/indianCities'
 import { getFreshToken, authenticatedFetch } from '@/lib/api'
 import { compressImage } from '@/lib/imageCompress'
 import { proxyImageUrl } from '@/lib/imageProxy'
-import { translateText, isLocalizedComplete } from '@/lib/translation'
+import { localizeArticleFields, getAuthoredText } from '@/lib/translation'
 import { normalizeFacebookVideoUrl } from '@/lib/facebook'
 
-const extractReporterText = (v) =>
-  !v ? '' : typeof v === 'string' ? v : (v.hi || v.mr || v.en || Object.values(v).find((x) => typeof x === 'string') || '')
+const extractReporterText = (v, preferredLang = null) => getAuthoredText(v, preferredLang)
 
 const ReporterDashboard = ({ user, onLogout }) => {
   const { toast } = useToast()
@@ -82,7 +81,8 @@ const ReporterDashboard = ({ user, onLogout }) => {
     tags: '',
     featured: false,
     showOnHome: true,
-    authorName: ''
+    authorName: '',
+    sourceLanguage: 'auto'
   })
 
   const reporterIdDisplay = user?.id ? `REP-${String(user.id).slice(0, 4).toUpperCase()}` : 'REP-1023'
@@ -245,16 +245,17 @@ const ReporterDashboard = ({ user, onLogout }) => {
       const method = editingNewsItem ? 'PUT' : 'POST'
 
       const uploadIfNeeded = async (imageStr) => {
-        if (!imageStr || !imageStr.startsWith('data:image')) return imageStr
+        const trimmed = typeof imageStr === 'string' ? imageStr.trim() : ''
+        if (!trimmed || !trimmed.startsWith('data:image')) return trimmed
 
         try {
-          const sizeInBytes = (imageStr.length * 3) / 4
+          const sizeInBytes = (trimmed.length * 3) / 4
           if (sizeInBytes > 4.5 * 1024 * 1024) {
             throw new Error("Image too large (max 4.5MB). Please use a smaller image.")
           }
 
-          const base64Part = imageStr.split(',')[1]
-          const mimeStr = imageStr.split(',')[0].split(':')[1].split(';')[0]
+          const base64Part = trimmed.split(',')[1]
+          const mimeStr = trimmed.split(',')[0].split(':')[1].split(';')[0]
           const byteChars = atob(base64Part)
           const byteNums = new Array(byteChars.length)
           for (let i = 0; i < byteChars.length; i++) byteNums[i] = byteChars.charCodeAt(i)
@@ -282,46 +283,37 @@ const ReporterDashboard = ({ user, onLogout }) => {
         }
       }
 
-      const localizeField = async (rawValue, existingValue) => {
-        if (!rawValue || typeof rawValue !== 'string') return rawValue || ''
-        if (
-          existingValue &&
-          isLocalizedComplete(existingValue) &&
-          extractReporterText(existingValue) === rawValue
-        ) {
-          return existingValue
-        }
-        try {
-          return await translateText(rawValue)
-        } catch {
-          return rawValue
-        }
-      }
-
-      const [mainImageUrl, secondImageUrl, thumbnailUrl, translatedTitle, translatedContent, translatedMeta] = await Promise.all([
+      const [mainImageUrl, secondImageUrl, thumbnailUrl, localized] = await Promise.all([
         uploadIfNeeded(newsFormData.mainImage),
         uploadIfNeeded(newsFormData.secondImage),
         uploadIfNeeded(newsFormData.thumbnailUrl),
-        localizeField(newsFormData.title, editingNewsItem?.title),
-        localizeField(newsFormData.content, editingNewsItem?.content),
-        newsFormData.metaDescription?.trim()
-          ? localizeField(newsFormData.metaDescription, editingNewsItem?.metaDescription)
-          : Promise.resolve('')
+        localizeArticleFields({
+          title: newsFormData.title,
+          content: newsFormData.content,
+          metaDescription: newsFormData.metaDescription?.trim() ? newsFormData.metaDescription : '',
+          existing: editingNewsItem,
+          sourceLanguage: newsFormData.sourceLanguage || 'auto',
+        })
       ])
 
+      const extraGallery = Array.isArray(editingNewsItem?.galleryImages)
+        ? editingNewsItem.galleryImages.slice(1).filter(Boolean)
+        : []
       const payload = {
-        title: translatedTitle,
-        content: translatedContent,
+        title: localized.title,
+        content: localized.content,
+        sourceLanguage: localized.sourceLanguage,
         categoryId: newsFormData.categoryId,
         category: newsFormData.categoryId,
         city: newsFormData.city,
         mainImage: mainImageUrl,
-        galleryImages: secondImageUrl ? [secondImageUrl] : [],
+        galleryImages: secondImageUrl ? [secondImageUrl, ...extraGallery.filter((u) => u !== secondImageUrl)] : extraGallery,
         youtubeUrl: newsFormData.youtubeUrl,
         videoUrl: newsFormData.youtubeUrl,
         facebookUrl: newsFormData.facebookUrl?.trim() ? (normalizeFacebookVideoUrl(newsFormData.facebookUrl) || '') : '',
         thumbnailUrl: thumbnailUrl,
-        metaDescription: translatedMeta,
+        thumbnails: editingNewsItem?.thumbnails && !thumbnailUrl ? editingNewsItem.thumbnails : (thumbnailUrl ? [thumbnailUrl] : []),
+        metaDescription: localized.metaDescription,
         tags: newsFormData.tags ? newsFormData.tags.split(',').map(t => t.trim()).filter(Boolean) : [],
         featured: newsFormData.featured,
         showOnHome: newsFormData.showOnHome,
@@ -341,7 +333,7 @@ const ReporterDashboard = ({ user, onLogout }) => {
         setNewsFormData({
           title: '', content: '', categoryId: 'City News', city: '', mainImage: '', secondImage: '',
           youtubeUrl: '', facebookUrl: '', thumbnailUrl: '', metaDescription: '', tags: '',
-          featured: false, showOnHome: true, authorName: user?.name || ''
+          featured: false, showOnHome: true, authorName: user?.name || '', sourceLanguage: 'auto'
         })
         setActiveTab('my-news')
       } else {
@@ -450,24 +442,26 @@ const ReporterDashboard = ({ user, onLogout }) => {
   }
 
   const handleEditNews = (article) => {
-    const title = extractReporterText(article.title)
-    const content = extractReporterText(article.content)
+    const lang = article.sourceLanguage || null
+    const title = extractReporterText(article.title, lang)
+    const content = extractReporterText(article.content, lang)
     setEditingNewsItem(article)
     setNewsFormData({
       title: title || '',
       content: content || '',
       categoryId: article.categoryId || article.category || 'City News',
       city: article.city || '',
-      mainImage: article.mainImage || '',
+      mainImage: article.mainImage || article.thumbnailUrl || article.thumbnails?.[0] || '',
       secondImage: (article.galleryImages && article.galleryImages[0]) || '',
       youtubeUrl: article.youtubeUrl || article.videoUrl || '',
       facebookUrl: article.facebookUrl || '',
       thumbnailUrl: article.thumbnailUrl || (article.thumbnails && article.thumbnails[0]) || '',
-      metaDescription: extractReporterText(article.metaDescription),
+      metaDescription: extractReporterText(article.metaDescription, lang),
       tags: Array.isArray(article.tags) ? article.tags.join(', ') : (article.tags || ''),
       featured: article.featured || false,
       showOnHome: article.showOnHome !== false,
-      authorName: article.authorName || user?.name || ''
+      authorName: article.authorName || user?.name || '',
+      sourceLanguage: article.sourceLanguage || 'auto'
     })
     setActiveTab('submit-news')
   }
@@ -479,8 +473,8 @@ const ReporterDashboard = ({ user, onLogout }) => {
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
-  const getArticleTitle = (article) => typeof article.title === 'object' ? (article.title.en || Object.values(article.title)[0]) : article.title
-  const getArticleContent = (article) => typeof article.content === 'object' ? (article.content.en || Object.values(article.content)[0]) : article.content
+  const getArticleTitle = (article) => extractReporterText(article?.title, article?.sourceLanguage)
+  const getArticleContent = (article) => extractReporterText(article?.content, article?.sourceLanguage)
 
   // Stats calculation
   const totalSubmissionsCount = myNews.length
@@ -851,19 +845,37 @@ const ReporterDashboard = ({ user, onLogout }) => {
 
                 <form onSubmit={handleSubmitNews} className="space-y-6">
 
-                  {/* Title * */}
-                  <div className="space-y-2">
-                    <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block">
-                      Title <span className="text-red-600">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={newsFormData.title}
-                      onChange={(e) => setNewsFormData({ ...newsFormData, title: e.target.value })}
-                      placeholder="Enter a compelling article title"
-                      required
-                      className="w-full h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
-                    />
+                  {/* Title * & Article Language */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                    <div className="space-y-2 md:col-span-2">
+                      <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block">
+                        Title <span className="text-red-600">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={newsFormData.title}
+                        onChange={(e) => setNewsFormData({ ...newsFormData, title: e.target.value })}
+                        placeholder="Enter a compelling article title"
+                        required
+                        className="w-full h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label htmlFor="reporter-article-language" className="text-xs font-bold text-gray-700 uppercase tracking-wider block">
+                        Article Language
+                      </label>
+                      <select
+                        id="reporter-article-language"
+                        value={newsFormData.sourceLanguage || 'auto'}
+                        onChange={(e) => setNewsFormData({ ...newsFormData, sourceLanguage: e.target.value })}
+                        className="w-full h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                      >
+                        <option value="auto">Auto-detect (HI / MR / EN)</option>
+                        <option value="hi">Hindi (हिंदी)</option>
+                        <option value="mr">Marathi (मराठी)</option>
+                        <option value="en">English</option>
+                      </select>
+                    </div>
                   </div>
 
                   {/* Category * & City (Optional) */}
@@ -921,10 +933,11 @@ const ReporterDashboard = ({ user, onLogout }) => {
                       </label>
                       <div className="flex gap-2">
                         <input
-                          type="url"
+                          type="text"
+                          inputMode="url"
                           value={newsFormData.mainImage}
                           onChange={(e) => setNewsFormData({ ...newsFormData, mainImage: e.target.value })}
-                          placeholder="https://image-url.jpg"
+                          placeholder="https://image-url.jpg or /api/file/..."
                           className="flex-1 h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
                         />
                         <label className="cursor-pointer shrink-0">
@@ -934,6 +947,7 @@ const ReporterDashboard = ({ user, onLogout }) => {
                             className="hidden"
                             onChange={async (e) => {
                               const file = e.target.files?.[0]
+                              e.target.value = ''
                               if (file) {
                                 try {
                                   const compressed = await compressImage(file)
@@ -953,6 +967,13 @@ const ReporterDashboard = ({ user, onLogout }) => {
                       {newsFormData.mainImage && (
                         <div className="mt-2 relative h-36 w-full rounded-xl overflow-hidden border border-gray-200">
                           <img src={proxyImageUrl(newsFormData.mainImage)} alt="Main preview" className="w-full h-full object-cover" />
+                          <button
+                            type="button"
+                            onClick={() => setNewsFormData(prev => ({ ...prev, mainImage: '' }))}
+                            className="absolute top-2 right-2 bg-black/70 hover:bg-black text-white text-[11px] font-semibold px-2 py-0.5 rounded-md"
+                          >
+                            Remove
+                          </button>
                         </div>
                       )}
                     </div>
@@ -964,10 +985,11 @@ const ReporterDashboard = ({ user, onLogout }) => {
                       </label>
                       <div className="flex gap-2">
                         <input
-                          type="url"
+                          type="text"
+                          inputMode="url"
                           value={newsFormData.secondImage}
                           onChange={(e) => setNewsFormData({ ...newsFormData, secondImage: e.target.value })}
-                          placeholder="https://image-url.jpg"
+                          placeholder="https://image-url.jpg or /api/file/..."
                           className="flex-1 h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
                         />
                         <label className="cursor-pointer shrink-0">
@@ -977,6 +999,7 @@ const ReporterDashboard = ({ user, onLogout }) => {
                             className="hidden"
                             onChange={async (e) => {
                               const file = e.target.files?.[0]
+                              e.target.value = ''
                               if (file) {
                                 try {
                                   const compressed = await compressImage(file)
@@ -996,6 +1019,13 @@ const ReporterDashboard = ({ user, onLogout }) => {
                       {newsFormData.secondImage && (
                         <div className="mt-2 relative h-36 w-full rounded-xl overflow-hidden border border-gray-200">
                           <img src={proxyImageUrl(newsFormData.secondImage)} alt="Second preview" className="w-full h-full object-cover" />
+                          <button
+                            type="button"
+                            onClick={() => setNewsFormData(prev => ({ ...prev, secondImage: '' }))}
+                            className="absolute top-2 right-2 bg-black/70 hover:bg-black text-white text-[11px] font-semibold px-2 py-0.5 rounded-md"
+                          >
+                            Remove
+                          </button>
                         </div>
                       )}
                     </div>
@@ -1010,7 +1040,8 @@ const ReporterDashboard = ({ user, onLogout }) => {
                       </label>
                       <input
                         id="reporter-youtube-url"
-                        type="url"
+                        type="text"
+                        inputMode="url"
                         value={newsFormData.youtubeUrl}
                         onChange={(e) => setNewsFormData({ ...newsFormData, youtubeUrl: e.target.value })}
                         placeholder="https://youtube.com/watch?v=..."
@@ -1053,10 +1084,11 @@ const ReporterDashboard = ({ user, onLogout }) => {
                     </label>
                     <div className="flex gap-2">
                       <input
-                        type="url"
+                        type="text"
+                        inputMode="url"
                         value={newsFormData.thumbnailUrl}
                         onChange={(e) => setNewsFormData({ ...newsFormData, thumbnailUrl: e.target.value })}
-                        placeholder="https://thumbnail-url.jpg"
+                        placeholder="https://thumbnail-url.jpg or /api/file/..."
                         className="flex-1 h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
                       />
                       <label className="cursor-pointer shrink-0">
@@ -1066,6 +1098,7 @@ const ReporterDashboard = ({ user, onLogout }) => {
                           className="hidden"
                           onChange={async (e) => {
                             const file = e.target.files?.[0]
+                            e.target.value = ''
                             if (file) {
                               try {
                                 const compressed = await compressImage(file, 300, 800)
@@ -1085,6 +1118,13 @@ const ReporterDashboard = ({ user, onLogout }) => {
                     {newsFormData.thumbnailUrl && (
                       <div className="mt-2 relative h-36 w-full rounded-xl overflow-hidden border border-gray-200">
                         <img src={proxyImageUrl(newsFormData.thumbnailUrl)} alt="Thumbnail preview" className="w-full h-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() => setNewsFormData(prev => ({ ...prev, thumbnailUrl: '' }))}
+                          className="absolute top-2 right-2 bg-black/70 hover:bg-black text-white text-[11px] font-semibold px-2 py-0.5 rounded-md"
+                        >
+                          Remove
+                        </button>
                       </div>
                     )}
                   </div>
@@ -1146,7 +1186,7 @@ const ReporterDashboard = ({ user, onLogout }) => {
                     <RichTextEditor
                       value={newsFormData.content}
                       onChange={(html) => setNewsFormData((f) => ({ ...f, content: html }))}
-                      placeholder="Write the full news story here… use the toolbar for size, colour, images and YouTube"
+                      placeholder="Write the full news story here… use the toolbar for size, colour, images, YouTube & Facebook videos"
                       minHeight={260}
                     />
                   </div>

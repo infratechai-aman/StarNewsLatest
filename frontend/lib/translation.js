@@ -197,11 +197,20 @@ async function translatePlain(text, targetLang, state) {
         const pieces = chunkText(part);
         const done = [];
         for (const piece of pieces) {
-            const hint = state.detected !== 'auto' ? state.detected : state.sourceHint;
+            const pieceHasDev = /[\u0900-\u097F]/.test(piece);
+            let hint = state.detected !== 'auto' ? state.detected : state.sourceHint;
+            if (pieceHasDev && hint === 'en') hint = 'auto';
+            if (!pieceHasDev && (hint === 'hi' || hint === 'mr')) hint = 'auto';
             const r = await translateChunkWithRetry(piece, targetLang, hint);
             if (r && r.text) {
                 state.anySuccess = true;
-                if (state.detected === 'auto' && TARGET_LANGUAGES.includes(r.detectedLang)) state.detected = r.detectedLang;
+                if (
+                    state.detected === 'auto' &&
+                    TARGET_LANGUAGES.includes(r.detectedLang) &&
+                    (!state.docHasDevanagari || r.detectedLang === 'hi' || r.detectedLang === 'mr')
+                ) {
+                    state.detected = r.detectedLang;
+                }
                 done.push(r.text.trim());
             } else {
                 state.complete = false;
@@ -213,42 +222,123 @@ async function translatePlain(text, targetLang, state) {
     return out.join('');
 }
 
-const BLOCK_RE = /(<(p|h[1-6]|li|blockquote|figcaption|td|th)\b[^>]*>)([\s\S]*?)(<\/\2\s*>)/gi;
+const LEAF_BLOCK_RE = /(<(p|h[1-6]|li|blockquote|figcaption|td|th)\b[^>]*>)([\s\S]*?)(<\/\2\s*>)|(<div\b[^>]*>)((?:(?!<\/?div\b)[\s\S])*?)(<\/div\s*>)/gi;
+const TOP_MEDIA_RE = /(<figure\b[^>]*class="[^"]*(?:yt-embed|fb-embed)[^"]*"[^>]*>[\s\S]*?<\/figure>|<iframe\b[^>]*>[\s\S]*?<\/iframe>|<video\b[^>]*>[\s\S]*?<\/video>)/gi;
+const INLINE_MEDIA_RE = /(<figure\b[^>]*class="[^"]*(?:yt-embed|fb-embed)[^"]*"[^>]*>[\s\S]*?<\/figure>|<iframe\b[^>]*>[\s\S]*?<\/iframe>|<video\b[^>]*>[\s\S]*?<\/video>|<img\b[^>]*>)/gi;
+const ANCHOR_RE = /(<a\b[^>]*>)([\s\S]*?)(<\/a\s*>)/gi;
+
+async function translateTextSegment(seg, targetLang, state) {
+    const plain = decodeEntities(seg.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')).trim();
+    if (!plain || !/\p{L}/u.test(plain)) return seg;
+    const lead = seg.match(/^\s*/)?.[0] || '';
+    const trail = seg.match(/\s*$/)?.[0] || '';
+    const tr = await translatePlain(plain, targetLang, state);
+    return lead + escapeHtmlText(tr).replace(/\n/g, '<br>') + trail;
+}
+
+async function translateInlineHtml(inner, targetLang, state) {
+    const mediaParts = String(inner).split(INLINE_MEDIA_RE);
+    let out = '';
+    for (let i = 0; i < mediaParts.length; i++) {
+        const part = mediaParts[i];
+        if (!part) continue;
+        if (i % 2 === 1) {
+            out += part;
+            continue;
+        }
+        const anchorMatches = [...part.matchAll(ANCHOR_RE)];
+        if (!anchorMatches.length) {
+            out += await translateTextSegment(part, targetLang, state);
+            continue;
+        }
+        let last = 0;
+        for (const am of anchorMatches) {
+            out += await translateTextSegment(part.slice(last, am.index), targetLang, state);
+            out += am[1] + (await translateTextSegment(am[2], targetLang, state)) + am[3];
+            last = am.index + am[0].length;
+        }
+        out += await translateTextSegment(part.slice(last), targetLang, state);
+    }
+    return out;
+}
+
+async function translateUnmatchedHtml(chunk, targetLang, state) {
+    if (!/<[^>]+>/.test(chunk)) {
+        const plain = decodeEntities(chunk).trim();
+        if (!plain || !/\p{L}/u.test(plain)) return chunk;
+        const lead = chunk.match(/^\s*/)?.[0] || '';
+        const trail = chunk.match(/\s*$/)?.[0] || '';
+        const tr = await translatePlain(plain, targetLang, state);
+        return lead + escapeHtmlText(tr) + trail;
+    }
+    const parts = String(chunk).split(/(<[^>]+>)/);
+    let out = '';
+    for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        if (!p) continue;
+        if (i % 2 === 1) {
+            out += p;
+            continue;
+        }
+        const plain = decodeEntities(p).trim();
+        if (!plain || !/\p{L}/u.test(plain)) {
+            out += p;
+        } else {
+            const lead = p.match(/^\s*/)?.[0] || '';
+            const trail = p.match(/\s*$/)?.[0] || '';
+            const tr = await translatePlain(plain, targetLang, state);
+            out += lead + escapeHtmlText(tr) + trail;
+        }
+    }
+    return out;
+}
 
 /**
  * Translates text (plain or HTML) into one language.
- * HTML: each paragraph/heading/list item is translated in place, so the article keeps
- * its layout, images and YouTube blocks (inline styling inside a paragraph is not kept
- * in the translated copy). Returns { translated, detectedLang, ok, complete }.
+ * HTML: each paragraph/heading/list item/div is translated in place, so the article keeps
+ * its layout, images, links, and YouTube/Facebook blocks. Returns { translated, detectedLang, ok, complete }.
  */
 export async function translateToTarget(text, targetLang, sourceHint = 'auto') {
     if (!text) return { translated: '', detectedLang: sourceHint, ok: true, complete: true };
-    const state = { detected: sourceHint, sourceHint, anySuccess: false, complete: true };
     const input = String(text);
+    const strippedForScript = stripHtmlForTranslation(input);
+    const docHasDevanagari = /[\u0900-\u097F]/.test(strippedForScript || input);
+    const state = { detected: sourceHint, sourceHint, docHasDevanagari, anySuccess: false, complete: true };
 
     if (/<[^>]+>/.test(input)) {
-        const matches = [...input.matchAll(BLOCK_RE)];
-        if (matches.length) {
-            let result = '';
+        const segments = input.split(TOP_MEDIA_RE);
+        let result = '';
+        for (let i = 0; i < segments.length; i++) {
+            const seg = segments[i];
+            if (!seg) continue;
+            if (i % 2 === 1) {
+                result += seg;
+                continue;
+            }
+            const matches = [...seg.matchAll(LEAF_BLOCK_RE)];
+            if (!matches.length) {
+                result += await translateUnmatchedHtml(seg, targetLang, state);
+                continue;
+            }
             let last = 0;
             for (const m of matches) {
-                result += input.slice(last, m.index);
-                const open = m[1], inner = m[3], close = m[4];
+                result += await translateUnmatchedHtml(seg.slice(last, m.index), targetLang, state);
+                const open = m[1] || m[5];
+                const inner = m[1] ? m[3] : m[6];
+                const close = m[4] || m[7];
                 const plain = decodeEntities(inner.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')).trim();
-                if (!plain || !/\p{L}/u.test(plain)) {
+                const hasMedia = INLINE_MEDIA_RE.test(inner);
+                INLINE_MEDIA_RE.lastIndex = 0;
+                if ((!plain || !/\p{L}/u.test(plain)) && !hasMedia) {
                     result += m[0];
                 } else {
-                    const tr = await translatePlain(plain, targetLang, state);
-                    result += open + escapeHtmlText(tr).replace(/\n/g, '<br>') + close;
+                    result += open + (await translateInlineHtml(inner, targetLang, state)) + close;
                 }
                 last = m.index + m[0].length;
             }
-            result += input.slice(last);
-            return { translated: result, detectedLang: state.detected, ok: state.anySuccess, complete: state.complete };
+            result += await translateUnmatchedHtml(seg.slice(last), targetLang, state);
         }
-        const plain = stripHtmlForTranslation(input);
-        const tr = await translatePlain(plain, targetLang, state);
-        return { translated: tr, detectedLang: state.detected, ok: state.anySuccess, complete: state.complete };
+        return { translated: result, detectedLang: state.detected, ok: state.anySuccess, complete: state.complete };
     }
 
     const tr = await translatePlain(input, targetLang, state);
@@ -256,51 +346,85 @@ export async function translateToTarget(text, targetLang, sourceHint = 'auto') {
 }
 
 /**
- * Translates text into all supported languages ({ en, hi, mr }).
- * Automatically detects English, Hindi, and Marathi sources.
- * @param {string|Object} text
- * @param {string} fromLang Optional source hint ('auto' recommended)
- * @returns {Promise<{en: string, hi: string, mr: string}>}
+ * Translates text into all supported languages ({ en, hi, mr }) plus detected/used sourceLanguage.
+ * Respects explicit source language ('hi', 'mr', 'en') when compatible with text script,
+ * and falls back to automatic detection ('auto') otherwise.
  */
-export async function translateText(text, fromLang = 'auto') {
-    if (!text) return { en: '', hi: '', mr: '' };
+export async function translateTextWithMeta(text, fromLang = 'auto') {
+    if (!text) return { translations: { en: '', hi: '', mr: '' }, sourceLanguage: 'hi' };
 
     if (typeof text === 'object') {
         if (isLocalizedComplete(text)) {
+            const inferredSource = TARGET_LANGUAGES.includes(fromLang)
+                ? fromLang
+                : text.hi
+                    ? 'hi'
+                    : text.mr
+                        ? 'mr'
+                        : 'en';
             return {
-                en: text.en || '',
-                hi: text.hi || '',
-                mr: text.mr || '',
+                translations: {
+                    en: text.en || '',
+                    hi: text.hi || '',
+                    mr: text.mr || '',
+                },
+                sourceLanguage: inferredSource,
             };
         }
-        const baseText = text.hi || text.mr || text.en || '';
-        if (!baseText) return { en: '', hi: '', mr: '' };
+        const baseText =
+            (TARGET_LANGUAGES.includes(fromLang) && text[fromLang]) ||
+            text.hi ||
+            text.mr ||
+            text.en ||
+            '';
+        if (!baseText) return { translations: { en: '', hi: '', mr: '' }, sourceLanguage: 'hi' };
         text = baseText;
     }
 
     const rawText = String(text);
-    const hasDevanagari = /[\u0900-\u097F]/.test(rawText);
+    const strippedText = stripHtmlForTranslation(rawText);
+    const devanagariCount = (strippedText.match(/[\u0900-\u097F]/g) || []).length;
+    const hasDevanagari = devanagariCount > 0 || /[\u0900-\u097F]/.test(rawText);
 
-    // Never trust an 'en' hint for Devanagari text, or 'hi' hint for plain English text;
-    // 'auto' lets Google distinguish Marathi vs Hindi accurately too.
-    let sourceHint = fromLang || 'auto';
-    if (hasDevanagari && sourceHint === 'en') sourceHint = 'auto';
-    if (!hasDevanagari && (sourceHint === 'hi' || sourceHint === 'mr')) sourceHint = 'auto';
-    if (hasDevanagari && sourceHint === 'hi') sourceHint = 'auto';
+    const normalizedHint = TARGET_LANGUAGES.includes(fromLang) ? fromLang : 'auto';
+    // Resolve explicit source language unless clearly contradictory with script:
+    // e.g. 'hi'/'mr' on text with zero Devanagari chars, or 'en' accidentally sent for clearly Devanagari text.
+    let explicitSource = null;
+    if (normalizedHint === 'hi' || normalizedHint === 'mr') {
+        explicitSource = hasDevanagari ? normalizedHint : null;
+    } else if (normalizedHint === 'en') {
+        explicitSource = devanagariCount >= 5 ? null : 'en';
+    }
 
-    // Translate into first target to discover exact source language (e.g. 'mr' vs 'hi' vs 'en')
+    if (explicitSource) {
+        const results = { [explicitSource]: rawText };
+        const remaining = TARGET_LANGUAGES.filter((lang) => lang !== explicitSource);
+        for (const lang of remaining) {
+            const res = await translateToTarget(rawText, lang, explicitSource);
+            results[lang] = res.translated || rawText;
+        }
+        for (const lang of TARGET_LANGUAGES) {
+            if (!results[lang]) results[lang] = rawText;
+        }
+        return { translations: results, sourceLanguage: explicitSource };
+    }
+
     const firstTarget = hasDevanagari ? 'en' : 'hi';
-    const firstRes = await translateToTarget(rawText, firstTarget, sourceHint);
-    const detected = TARGET_LANGUAGES.includes(firstRes.detectedLang)
+    const firstRes = await translateToTarget(rawText, firstTarget, 'auto');
+    let detected = TARGET_LANGUAGES.includes(firstRes.detectedLang)
         ? firstRes.detectedLang
         : hasDevanagari
             ? 'hi'
             : 'en';
 
-    const results = {
-        [detected]: rawText,
-        [firstTarget]: firstRes.translated || rawText,
-    };
+    // Never classify predominantly Devanagari text as 'en', or non-Devanagari text as 'hi'/'mr'
+    if (hasDevanagari && detected === 'en') detected = 'hi';
+    if (!hasDevanagari && (detected === 'hi' || detected === 'mr')) detected = 'en';
+
+    const results = { [detected]: rawText };
+    if (firstTarget !== detected) {
+        results[firstTarget] = firstRes.translated || rawText;
+    }
 
     const remainingTargets = TARGET_LANGUAGES.filter(
         (lang) => lang !== detected && lang !== firstTarget
@@ -315,7 +439,19 @@ export async function translateText(text, fromLang = 'auto') {
         if (!results[lang]) results[lang] = rawText;
     }
 
-    return results;
+    return { translations: results, sourceLanguage: detected };
+}
+
+/**
+ * Translates text into all supported languages ({ en, hi, mr }).
+ * Automatically detects English, Hindi, and Marathi sources or respects explicit hint.
+ * @param {string|Object} text
+ * @param {string} fromLang Optional source hint ('auto' | 'hi' | 'mr' | 'en')
+ * @returns {Promise<{en: string, hi: string, mr: string}>}
+ */
+export async function translateText(text, fromLang = 'auto') {
+    const { translations } = await translateTextWithMeta(text, fromLang);
+    return translations;
 }
 
 /**
@@ -337,5 +473,113 @@ export function normalizeLocalized(value, defaultLang = 'hi') {
         en: defaultLang === 'en' ? value : '',
         hi: defaultLang === 'hi' ? value : '',
         mr: defaultLang === 'mr' ? value : '',
+    };
+}
+
+/**
+ * Extracts text preferring the article's authored language, then Hindi, Marathi, English.
+ */
+export function getAuthoredText(value, preferredLang = null) {
+    if (!value) return '';
+    if (typeof value === 'string') return value;
+    if (typeof value === 'object') {
+        if (preferredLang && typeof value[preferredLang] === 'string' && value[preferredLang].trim()) {
+            return value[preferredLang];
+        }
+        return (
+            value.hi ||
+            value.mr ||
+            value.en ||
+            Object.values(value).find((x) => typeof x === 'string' && x.trim()) ||
+            ''
+        );
+    }
+    return String(value);
+}
+
+/**
+ * Returns the character length of a string or the longest localized variant in { en, hi, mr }.
+ */
+export function getMaxLocalizedLength(value) {
+    if (!value) return 0;
+    if (typeof value === 'string') return value.length;
+    if (typeof value === 'object') {
+        return Object.values(value).reduce(
+            (max, v) => Math.max(max, typeof v === 'string' ? v.length : 0),
+            0
+        );
+    }
+    return String(value).length;
+}
+
+async function resolveOneLocalizedField(rawVal, prevVal, hint) {
+    if (!rawVal) return { value: '', detected: null };
+    if (typeof rawVal === 'object') {
+        if (isLocalizedComplete(rawVal)) {
+            return {
+                value: { en: rawVal.en || '', hi: rawVal.hi || '', mr: rawVal.mr || '' },
+                detected: TARGET_LANGUAGES.includes(hint) ? hint : null,
+            };
+        }
+        const base = getAuthoredText(rawVal, hint);
+        if (!base) return { value: '', detected: null };
+        const res = await translateTextWithMeta(base, hint);
+        return { value: res.translations, detected: res.sourceLanguage };
+    }
+    const existingLang = TARGET_LANGUAGES.includes(hint) ? hint : null;
+    if (prevVal && isLocalizedComplete(prevVal) && getAuthoredText(prevVal, existingLang) === rawVal) {
+        return { value: prevVal, detected: existingLang };
+    }
+    const res = await translateTextWithMeta(rawVal, hint);
+    return { value: res.translations, detected: res.sourceLanguage };
+}
+
+/**
+ * Translates title, content, and metaDescription consistently under one resolved sourceLanguage.
+ */
+export async function localizeArticleFields({
+    title,
+    content,
+    metaDescription = '',
+    existing = null,
+    sourceLanguage = 'auto',
+}) {
+    const initialHint = TARGET_LANGUAGES.includes(sourceLanguage)
+        ? sourceLanguage
+        : TARGET_LANGUAGES.includes(existing?.sourceLanguage)
+            ? existing.sourceLanguage
+            : 'auto';
+
+    const contentHasDev = /[\u0900-\u097F]/.test(stripHtmlForTranslation(typeof content === 'string' ? content : getAuthoredText(content, initialHint)));
+    const titleHasDev = /[\u0900-\u097F]/.test(typeof title === 'string' ? title : getAuthoredText(title, initialHint));
+
+    // Anchor auto-detection on body content when body uses Devanagari and headline does not (e.g. "RBI Update: ...").
+    const detectContentFirst = initialHint === 'auto' && contentHasDev && !titleHasDev;
+
+    let titleRes;
+    let contentRes;
+    let resolvedLang;
+
+    if (detectContentFirst) {
+        contentRes = await resolveOneLocalizedField(content, existing?.content, initialHint);
+        resolvedLang = contentRes.detected || (contentHasDev || titleHasDev ? 'hi' : 'en');
+        titleRes = await resolveOneLocalizedField(title, existing?.title, resolvedLang);
+    } else {
+        titleRes = await resolveOneLocalizedField(title, existing?.title, initialHint);
+        resolvedLang = TARGET_LANGUAGES.includes(initialHint)
+            ? initialHint
+            : titleRes.detected || (contentHasDev || titleHasDev ? 'hi' : 'en');
+        contentRes = await resolveOneLocalizedField(content, existing?.content, resolvedLang);
+    }
+
+    const metaRes = metaDescription
+        ? await resolveOneLocalizedField(metaDescription, existing?.metaDescription, resolvedLang)
+        : { value: '' };
+
+    return {
+        title: titleRes.value,
+        content: contentRes.value,
+        metaDescription: metaRes.value || '',
+        sourceLanguage: resolvedLang,
     };
 }

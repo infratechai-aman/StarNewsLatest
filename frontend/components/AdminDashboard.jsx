@@ -32,8 +32,9 @@ import {
 import { POPULAR_CITIES, INDIAN_CITIES_SORTED } from '@/lib/indianCities'
 import { compressImageFile, formatFileSize } from '@/lib/imageCompress'
 import { getProxiedImageUrl } from '@/lib/imageProxy'
-import { translateText, isLocalizedComplete } from '@/lib/translation'
+import { localizeArticleFields, getAuthoredText } from '@/lib/translation'
 import { normalizeFacebookVideoUrl } from '@/lib/facebook'
+import { trimBannerFile } from '@/lib/bannerTrim'
 
 // News categories
 const NEWS_CATEGORIES = [
@@ -53,14 +54,7 @@ const CLASSIFIED_CATEGORIES = [
 ]
 
 // Helper to safely get text value from string or {en,hi,mr} object
-const getTextValue = (value) => {
-  if (!value) return ''
-  if (typeof value === 'string') return value
-  if (typeof value === 'object') {
-    return value.en || value.mr || value.hi || JSON.stringify(value)
-  }
-  return String(value)
-}
+const getTextValue = (value, preferredLang = null) => getAuthoredText(value, preferredLang)
 
 const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
   const [activeTab, setActiveTab] = useState('overview')
@@ -204,7 +198,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
   const [newsForm, setNewsForm] = useState({
     title: '', category: '', city: '', content: '', mainImage: '', metaDescription: '',
     tags: '', genre: 'breaking', featured: false, showOnHome: true,
-    youtubeUrl: '', facebookUrl: '', thumbnails: [], authorName: ''
+    youtubeUrl: '', facebookUrl: '', thumbnails: [], authorName: '', sourceLanguage: 'auto'
   })
   const [newThumbInput, setNewThumbInput] = useState('')
 
@@ -1260,7 +1254,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
 
   // ===== NEWS CRUD Handlers =====
   const resetNewsForm = () => {
-    setNewsForm({ title: '', category: '', city: '', content: '', mainImage: '', metaDescription: '', tags: '', featured: false, showOnHome: true, videoUrl: '', youtubeUrl: '', facebookUrl: '', mediaItems: [], thumbnailUrl: '', thumbnails: [], galleryImages: [] })
+    setNewsForm({ title: '', category: '', city: '', content: '', mainImage: '', metaDescription: '', tags: '', featured: false, showOnHome: true, videoUrl: '', youtubeUrl: '', facebookUrl: '', mediaItems: [], thumbnailUrl: '', thumbnails: [], galleryImages: [], sourceLanguage: 'auto' })
     setEditingNews(null)
   }
 
@@ -1315,31 +1309,20 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
         }
       }
 
-      const localizeField = async (rawValue, existingValue) => {
-        if (!rawValue || typeof rawValue !== 'string') return rawValue || ''
-        if (
-          existingValue &&
-          isLocalizedComplete(existingValue) &&
-          getTextValue(existingValue) === rawValue
-        ) {
-          return existingValue
-        }
-        try {
-          return await translateText(rawValue)
-        } catch {
-          return rawValue
-        }
-      }
-
-      // Upload images first if they are base64, and pre-translate text in browser (avoids server 429)
-      const [mainImageUrl, translatedTitle, translatedContent, translatedMeta] = await Promise.all([
+      // Upload images first if they are base64, and pre-translate text consistently under authored language
+      const [mainImageUrl, localized] = await Promise.all([
         uploadIfNeeded(newsForm.mainImage),
-        localizeField(newsForm.title, editingNews?.title),
-        localizeField(newsForm.content, editingNews?.content),
-        newsForm.metaDescription?.trim()
-          ? localizeField(newsForm.metaDescription, editingNews?.metaDescription)
-          : Promise.resolve('')
+        localizeArticleFields({
+          title: newsForm.title,
+          content: newsForm.content,
+          metaDescription: newsForm.metaDescription?.trim() ? newsForm.metaDescription : '',
+          existing: editingNews,
+          sourceLanguage: newsForm.sourceLanguage || 'auto',
+        })
       ])
+      const translatedTitle = localized.title
+      const translatedContent = localized.content
+      const translatedMeta = localized.metaDescription
       const currentThumbs = newsForm.thumbnails?.length
         ? newsForm.thumbnails
         : (newsForm.galleryImages?.length
@@ -1351,6 +1334,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
       const payload = {
         title: translatedTitle,
         content: translatedContent,
+        sourceLanguage: localized.sourceLanguage,
         categoryId: newsForm.category,
         category: newsForm.category,
         city: newsForm.city || '',
@@ -1393,19 +1377,21 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
   const handleEditNews = (article) => {
     setEditingNews(article)
     setNewsForm({
-      title: getTextValue(article.title),
+      title: getTextValue(article.title, article.sourceLanguage),
       category: article.category || article.categoryId || '',
       city: article.city || '',
-      content: getTextValue(article.content),
+      content: getTextValue(article.content, article.sourceLanguage),
       mainImage: article.mainImage || '',
-      metaDescription: getTextValue(article.metaDescription),
+      metaDescription: getTextValue(article.metaDescription, article.sourceLanguage),
       tags: Array.isArray(article.tags) ? article.tags.join(', ') : (article.tags || ''),
       featured: article.featured || false,
       showOnHome: article.showOnHome !== false,
       youtubeUrl: article.youtubeUrl || article.videoUrl || '',
       facebookUrl: article.facebookUrl || '',
       thumbnails: [...new Set([...(article.galleryImages || []), ...(article.thumbnails || [])])].filter(Boolean).slice(0, 3),
-      authorName: article.authorName || ''
+      thumbnailUrl: article.thumbnailUrl || '',
+      authorName: article.authorName || '',
+      sourceLanguage: article.sourceLanguage || 'auto'
     })
     setShowNewsForm(true)
   }
@@ -2227,7 +2213,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                   }`}
                 >
                   <Building2 className="w-4 h-4" />
-                  <span>Pending Businesses</span>
+                  <span>Businesses</span>
                   <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                     pendingSubTab === 'businesses' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-800'
                   }`}>
@@ -2245,7 +2231,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                   }`}
                 >
                   <Tag className="w-4 h-4" />
-                  <span>Pending Classifieds</span>
+                  <span>Classifieds</span>
                   <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                     pendingSubTab === 'classifieds' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-800'
                   }`}>
@@ -2263,7 +2249,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                   }`}
                 >
                   <Newspaper className="w-4 h-4" />
-                  <span>Pending News</span>
+                  <span>News</span>
                   <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                     pendingSubTab === 'news' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-800'
                   }`}>
@@ -2281,7 +2267,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                   }`}
                 >
                   <Users className="w-4 h-4" />
-                  <span>Pending Reporters</span>
+                  <span>Reporters</span>
                   <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                     pendingSubTab === 'reporters' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-800'
                   }`}>
@@ -2318,7 +2304,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                       <div className="w-16 h-16 bg-blue-50 text-blue-500 rounded-full flex items-center justify-center mx-auto mb-4">
                         <CheckCircle className="h-8 w-8" />
                       </div>
-                      <h4 className="font-bold text-gray-800 text-lg">No Pending Business Listings</h4>
+                      <h4 className="font-bold text-gray-800 text-lg">No Business Listings</h4>
                       <p className="text-sm text-gray-500 mt-1 max-w-md mx-auto">
                         All business submissions are reviewed. When users submit businesses via the "Post Your Ad" button or business directory, they appear here.
                       </p>
@@ -2340,7 +2326,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                               <div className="flex items-center gap-2 mb-1 flex-wrap">
                                 <h3 className="font-bold text-lg text-gray-900">{business.name}</h3>
                                 <Badge className="bg-blue-50 text-blue-700 border-blue-200">{business.category || 'General'}</Badge>
-                                <Badge className="bg-amber-50 text-amber-700 border-amber-200 text-xs font-semibold">PENDING APPROVAL</Badge>
+                                <Badge className="bg-amber-50 text-amber-700 border-amber-200 text-xs font-semibold">AWAITING APPROVAL</Badge>
                               </div>
                               {business.description && (
                                 <p className="text-sm text-gray-600 line-clamp-2 mb-2">{business.description}</p>
@@ -2406,7 +2392,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                       <div className="w-16 h-16 bg-orange-50 text-orange-500 rounded-full flex items-center justify-center mx-auto mb-4">
                         <CheckCircle className="h-8 w-8" />
                       </div>
-                      <h4 className="font-bold text-gray-800 text-lg">No Pending Classified Ads</h4>
+                      <h4 className="font-bold text-gray-800 text-lg">No Classified Ads</h4>
                       <p className="text-sm text-gray-500 mt-1 max-w-md mx-auto">
                         All classified ads are reviewed. When users submit classified ads via "Post Your Ad" or the Classifieds page, they appear here.
                       </p>
@@ -2437,7 +2423,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                                       : `₹${classified.price}`}
                                   </Badge>
                                 )}
-                                <Badge className="bg-amber-50 text-amber-700 border-amber-200 text-xs font-semibold">PENDING APPROVAL</Badge>
+                                <Badge className="bg-amber-50 text-amber-700 border-amber-200 text-xs font-semibold">AWAITING APPROVAL</Badge>
                               </div>
                               {classified.description && (
                                 <p className="text-sm text-gray-600 line-clamp-2 mb-2">{classified.description}</p>
@@ -2498,7 +2484,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                       <div className="w-16 h-16 bg-indigo-50 text-indigo-500 rounded-full flex items-center justify-center mx-auto mb-4">
                         <CheckCircle className="h-8 w-8" />
                       </div>
-                      <h4 className="font-bold text-gray-800 text-lg">No Pending News Articles</h4>
+                      <h4 className="font-bold text-gray-800 text-lg">No News Articles</h4>
                       <p className="text-sm text-gray-500 mt-1 max-w-md mx-auto">
                         All reporter articles have been reviewed and published.
                       </p>
@@ -2511,24 +2497,24 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                             <div className="w-24 h-24 rounded-2xl bg-gray-100 overflow-hidden flex-shrink-0 ring-1 ring-gray-900/5">
                               <img
                                 src={getProxiedImageUrl(item.mainImage || item.image || 'https://placehold.co/100?text=News')}
-                                alt={getTextValue(item.title)}
+                                alt={getTextValue(item.title, item.sourceLanguage)}
                                 className="w-full h-full object-cover"
                                 onError={(e) => { e.target.src = 'https://placehold.co/100?text=News'; }}
                               />
                             </div>
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                <h3 className="font-bold text-lg text-gray-900">{getTextValue(item.title)}</h3>
+                                <h3 className="font-bold text-lg text-gray-900">{getTextValue(item.title, item.sourceLanguage)}</h3>
                                 <Badge className="bg-indigo-50 text-indigo-700 border-indigo-200">{item.category}</Badge>
                                 {item.city && (
                                   <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 flex items-center gap-1 font-semibold">
                                     <MapPin className="w-3 h-3" /> {item.city}
                                   </Badge>
                                 )}
-                                <Badge className="bg-amber-50 text-amber-700 border-amber-200 text-xs font-semibold">PENDING REVIEW</Badge>
+                                <Badge className="bg-amber-50 text-amber-700 border-amber-200 text-xs font-semibold">IN REVIEW</Badge>
                               </div>
                               {item.content && (
-                                <p className="text-sm text-gray-600 line-clamp-2 mb-2">{getTextValue(item.content)}</p>
+                                <p className="text-sm text-gray-600 line-clamp-2 mb-2">{getTextValue(item.content, item.sourceLanguage)}</p>
                               )}
                               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
                                 {(item.authorName || item.authorEmail) && (
@@ -2586,7 +2572,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                       <div className="w-16 h-16 bg-purple-50 text-purple-500 rounded-full flex items-center justify-center mx-auto mb-4">
                         <CheckCircle className="h-8 w-8" />
                       </div>
-                      <h4 className="font-bold text-gray-800 text-lg">No Pending Reporter Applications</h4>
+                      <h4 className="font-bold text-gray-800 text-lg">No Reporter Applications</h4>
                       <p className="text-sm text-gray-500 mt-1 max-w-md mx-auto">
                         All reporter registration applications have been reviewed.
                       </p>
@@ -2603,7 +2589,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                               <div className="flex items-center gap-2 mb-1 flex-wrap">
                                 <h3 className="font-bold text-lg text-gray-900">{item.name || 'Unnamed Reporter'}</h3>
                                 <Badge className="bg-purple-50 text-purple-700 border-purple-200">{item.role || 'Reporter'}</Badge>
-                                <Badge className="bg-amber-50 text-amber-700 border-amber-200 text-xs font-semibold">PENDING VERIFICATION</Badge>
+                                <Badge className="bg-amber-50 text-amber-700 border-amber-200 text-xs font-semibold">NEEDS VERIFICATION</Badge>
                               </div>
                               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500 mt-1">
                                 {item.email && <span className="flex items-center gap-1"><Mail className="w-3.5 h-3.5 text-gray-400" /> {item.email}</span>}
@@ -2644,7 +2630,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                       <div className="w-16 h-16 bg-rose-50 text-rose-500 rounded-full flex items-center justify-center mx-auto mb-4">
                         <CheckCircle className="h-8 w-8" />
                       </div>
-                      <h4 className="font-bold text-gray-800 text-lg">No Pending Ticker Requests</h4>
+                      <h4 className="font-bold text-gray-800 text-lg">No Ticker Requests</h4>
                       <p className="text-sm text-gray-500 mt-1 max-w-md mx-auto">
                         All reporter requests to update the breaking news ticker have been reviewed. When reporters propose ticker updates, they appear here for your review and approval.
                       </p>
@@ -2670,7 +2656,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                                 </div>
                               </div>
                               <Badge className="bg-amber-100 text-amber-800 border-amber-300 w-fit">
-                                Pending Admin Approval
+                                Awaiting Admin Approval
                               </Badge>
                             </div>
 
@@ -2785,7 +2771,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                               <div className={`w-5 h-5 rounded border flex items-center justify-center ${breakingNews.articleIds.includes(article.id) ? 'bg-red-600 border-red-600' : 'bg-white border-gray-300'}`}>
                                 {breakingNews.articleIds.includes(article.id) && <Check className="w-3 h-3 text-white" />}
                               </div>
-                              <span className={`flex-1 text-sm font-medium ${breakingNews.articleIds.includes(article.id) ? 'text-red-900' : 'text-gray-700'}`}>{getTextValue(article.title)}</span>
+                              <span className={`flex-1 text-sm font-medium ${breakingNews.articleIds.includes(article.id) ? 'text-red-900' : 'text-gray-700'}`}>{getTextValue(article.title, article.sourceLanguage)}</span>
                             </div>
                           ))}
                         </div>
@@ -2811,11 +2797,11 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                           texts: breakingNews.text
                             ? [breakingNews.text, ...breakingNews.articleIds.map(id => {
                               const article = approvedNews.find(a => a.id === id)
-                              return article ? getTextValue(article.title) : null
+                              return article ? getTextValue(article.title, article.sourceLanguage) : null
                             }).filter(Boolean)]
                             : breakingNews.articleIds.map(id => {
                               const article = approvedNews.find(a => a.id === id)
-                              return article ? getTextValue(article.title) : null
+                              return article ? getTextValue(article.title, article.sourceLanguage) : null
                             }).filter(Boolean)
                         }
 
@@ -4986,15 +4972,17 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                           accept="image/*"
                           className="hidden"
                           onChange={async (e) => {
-                            const file = e.target.files?.[0]
-                            if (!file) return
+                            const rawFile = e.target.files?.[0]
+                            e.target.value = ''
+                            if (!rawFile) return
                             setUploadingPremiumAd(true)
+                            const file = await trimBannerFile(rawFile)
                             const url = await compressAndUpload(file)
                             if (url) {
-                              setContentSettings({
-                                ...contentSettings,
-                                premiumAd: { ...contentSettings.premiumAd, imageUrl: url }
-                              })
+                              setContentSettings((cs) => ({
+                                ...cs,
+                                premiumAd: { ...cs.premiumAd, imageUrl: url }
+                              }))
                               toast({ title: 'Image uploaded!' })
                             }
                             setUploadingPremiumAd(false)
@@ -5024,9 +5012,14 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                           </Button>
                         )}
                       </div>
+                      {contentSettings.premiumAd?.imageUrl && (
+                        <div className="mt-2 rounded-lg overflow-hidden border border-gray-200 bg-gray-950/90">
+                          <img src={getProxiedImageUrl(contentSettings.premiumAd.imageUrl)} alt="Mobile banner preview" className="w-full max-h-24 object-contain mx-auto" />
+                        </div>
+                      )}
                     </div>
                     <div className="space-y-2">
-                      <Label className="text-gray-700 font-semibold">🖥️ Desktop Ad Image <span className="text-xs font-normal text-gray-500 ml-1">1280 × 160 px (8 : 1 wide strip) · for sharp screens 2560 × 320 px</span></Label>
+                      <Label className="text-gray-700 font-semibold">🖥️ Desktop Ad Image <span className="text-xs font-normal text-gray-500 ml-1">1280 × 160 px to 1200 × 250 px (wide strip)</span></Label>
                       <div className="flex gap-2">
                         <Input
                           placeholder="https://example.com/desktop-ad.jpg"
@@ -5043,16 +5036,17 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                           accept="image/*"
                           className="hidden"
                           onChange={async (e) => {
-                            const file = e.target.files?.[0]
-                            if (!file) return
+                            const rawFile = e.target.files?.[0]
+                            e.target.value = ''
+                            if (!rawFile) return
                             setUploadingPremiumAd(true)
+                            const file = await trimBannerFile(rawFile)
                             const url = await compressAndUpload(file)
                             if (url) {
                               setContentSettings((cs) => ({ ...cs, premiumAd: { ...cs.premiumAd, desktopImageUrl: url } }))
                               toast({ title: 'Desktop image uploaded!' })
                             }
                             setUploadingPremiumAd(false)
-                            e.target.value = ''
                           }}
                         />
                         <Button
@@ -5076,7 +5070,12 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                           </Button>
                         )}
                       </div>
-                      <p className="text-[11px] text-gray-500">If no desktop image is set, desktop shows the mobile image (whole, with blurred sides).</p>
+                      <p className="text-[11px] text-gray-500">Wide banners span full width edge-to-edge on desktop; uniform black/white padding is trimmed automatically.</p>
+                      {contentSettings.premiumAd?.desktopImageUrl && (
+                        <div className="mt-2 rounded-lg overflow-hidden border border-gray-200 bg-gray-950/90">
+                          <img src={getProxiedImageUrl(contentSettings.premiumAd.desktopImageUrl)} alt="Desktop banner preview" className="w-full max-h-24 object-contain mx-auto" />
+                        </div>
+                      )}
                     </div>
                     <div className="space-y-2">
                       <Label className="text-gray-700 font-semibold">Ad Link URL</Label>
@@ -5730,7 +5729,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                               }`}>
                                 {isTrending && <Check className="h-3 w-3" />}
                               </div>
-                              <span className="flex-1 text-sm font-medium text-gray-700 leading-tight">{getTextValue(article.title)}</span>
+                              <span className="flex-1 text-sm font-medium text-gray-700 leading-tight">{getTextValue(article.title, article.sourceLanguage)}</span>
                               {isTrending && <Badge className="bg-gradient-to-r from-red-500 to-orange-500 border-0 shadow-sm font-semibold">Trending</Badge>}
                             </div>
                           )
@@ -5820,7 +5819,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                               {article.mainImage ? (
                                 <img
                                   src={getProxiedImageUrl(article.mainImage)}
-                                  alt={getTextValue(article.title)}
+                                  alt={getTextValue(article.title, article.sourceLanguage)}
                                   className="w-full h-full object-cover"
                                 />
                               ) : (
@@ -5836,7 +5835,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
 
                             {/* Content */}
                             <div className="flex-1 min-w-0">
-                              <h3 className="font-bold text-gray-800 text-base leading-tight mb-2 line-clamp-2" title={getTextValue(article.title)}>{getTextValue(article.title)}</h3>
+                              <h3 className="font-bold text-gray-800 text-base leading-tight mb-2 line-clamp-2" title={getTextValue(article.title, article.sourceLanguage)}>{getTextValue(article.title, article.sourceLanguage)}</h3>
                               
                               <div className="flex flex-wrap items-center gap-2 mb-3">
                                 <Badge variant="outline" className="bg-gray-50 text-gray-700 border-gray-200 font-medium">
@@ -5867,8 +5866,8 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                                 onClick={() => {
                                   // Load article into news form for editing
                                   setNewsForm({
-                                    title: getTextValue(article.title),
-                                    content: getTextValue(article.content),
+                                    title: getTextValue(article.title, article.sourceLanguage),
+                                    content: getTextValue(article.content, article.sourceLanguage),
                                     category: article.category || article.categoryId || 'City News',
                                     city: article.city || '',
                                     mainImage: article.mainImage || '',
@@ -5876,10 +5875,12 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                                     facebookUrl: article.facebookUrl || '',
                                     thumbnails: [...new Set([...(article.galleryImages || []), ...(article.thumbnails || [])])].filter(Boolean).slice(0, 3),
                                     thumbnailUrl: article.thumbnailUrl || '',
-                                    metaDescription: getTextValue(article.metaDescription),
+                                    metaDescription: getTextValue(article.metaDescription, article.sourceLanguage),
                                     tags: Array.isArray(article.tags) ? article.tags.join(', ') : (article.tags || ''),
                                     featured: article.featured || false,
-                                    showOnHome: article.showOnHome !== false
+                                    showOnHome: article.showOnHome !== false,
+                                    authorName: article.authorName || '',
+                                    sourceLanguage: article.sourceLanguage || 'auto'
                                   })
                                   setEditingNews(article)
                                   setShowNewsForm(true)
@@ -5997,8 +5998,8 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
 
                           {/* Content - Center */}
                           <div className="flex-1 min-w-0 py-1">
-                            <h4 className={`font-bold text-base leading-tight mb-2 line-clamp-2 ${article.enabled === false ? 'text-gray-500' : 'text-gray-800'}`} title={getTextValue(article.title)}>
-                              {getTextValue(article.title)}
+                            <h4 className={`font-bold text-base leading-tight mb-2 line-clamp-2 ${article.enabled === false ? 'text-gray-500' : 'text-gray-800'}`} title={getTextValue(article.title, article.sourceLanguage)}>
+                              {getTextValue(article.title, article.sourceLanguage)}
                             </h4>
                             
                             <div className="flex flex-wrap items-center gap-2 mb-2">
@@ -6466,14 +6467,30 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
             </DialogTitle>
           </DialogHeader>
           <div className="p-6 space-y-6">
-            <div className="space-y-3">
-              <Label className="text-sm font-bold text-gray-700">Article Title *</Label>
-              <Input 
-                value={newsForm.title} 
-                onChange={(e) => setNewsForm({ ...newsForm, title: e.target.value })} 
-                placeholder="Enter a catchy headline..." 
-                className="h-12 bg-gray-50/50 rounded-xl border-gray-200 text-lg font-medium focus:ring-blue-500" 
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+              <div className="space-y-3 sm:col-span-2">
+                <Label className="text-sm font-bold text-gray-700">Article Title *</Label>
+                <Input 
+                  value={newsForm.title} 
+                  onChange={(e) => setNewsForm({ ...newsForm, title: e.target.value })} 
+                  placeholder="Enter a catchy headline..." 
+                  className="h-12 bg-gray-50/50 rounded-xl border-gray-200 text-lg font-medium focus:ring-blue-500" 
+                />
+              </div>
+              <div className="space-y-3">
+                <Label htmlFor="admin-article-language" className="text-sm font-bold text-gray-700">Article Language</Label>
+                <Select value={newsForm.sourceLanguage || 'auto'} onValueChange={(val) => setNewsForm({ ...newsForm, sourceLanguage: val })}>
+                  <SelectTrigger id="admin-article-language" className="h-12 bg-gray-50/50 rounded-xl border-gray-200">
+                    <SelectValue placeholder="Auto-detect" />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl border-gray-100 shadow-xl">
+                    <SelectItem value="auto" className="rounded-lg">Auto-detect (HI / MR / EN)</SelectItem>
+                    <SelectItem value="hi" className="rounded-lg">Hindi (हिंदी)</SelectItem>
+                    <SelectItem value="mr" className="rounded-lg">Marathi (मराठी)</SelectItem>
+                    <SelectItem value="en" className="rounded-lg">English</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
             
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
@@ -6551,7 +6568,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
               <RichTextEditor
                 value={newsForm.content}
                 onChange={(html) => setNewsForm((f) => ({ ...f, content: html }))}
-                placeholder="Write your article here… use the toolbar for size, colour, images and YouTube"
+                placeholder="Write your article here… use the toolbar for size, colour, images, YouTube & Facebook videos"
               />
               <p className="text-[11px] text-gray-400">Readers see the article exactly as it looks here.</p>
             </div>

@@ -2,16 +2,17 @@
 
 // Blogger-style article editor: what you see here is exactly what readers see.
 // Stores plain HTML (p, h2/h3, b/i/u/s, span styles for size/colour/highlight,
-// lists, links, images, and YouTube blocks as <figure class="yt-embed">).
+// lists, links, images, and YouTube/Facebook video blocks).
 // No extra library: contentEditable + the browser's built-in formatting commands.
 
 import { useEffect, useRef, useState, useCallback } from 'react'
 import {
   Bold, Italic, Underline, Strikethrough, List, ListOrdered, AlignLeft, AlignCenter,
-  AlignRight, Link2, Image as ImageIcon, Youtube, Undo2, Redo2, Eraser, Quote, Loader2, Highlighter, Type, Maximize2, Minimize2,
+  AlignRight, Link2, Image as ImageIcon, Youtube, Facebook, Undo2, Redo2, Eraser, Quote, Loader2, Highlighter, Type, Maximize2, Minimize2, X, Check,
 } from 'lucide-react'
 import { uploadImageFile } from '@/lib/uploadImage'
 import { extractYouTubeId } from '@/lib/youtube'
+import { normalizeFacebookVideoUrl, isFacebookReel } from '@/lib/facebook'
 
 const SIZES = [
   { label: 'Small', v: '2' }, { label: 'Normal', v: '3' }, { label: 'Large', v: '4' },
@@ -29,15 +30,30 @@ export function toEditorHtml(value) {
   return s.split(/\n{2,}/).map((p) => `<p>${esc(p.trim()).replace(/\n/g, '<br>')}</p>`).join('')
 }
 
+const escapeAttr = (s) =>
+  String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+
 // One solid, non-editable block (no caption text): typing/Enter inside an editable
 // figure made the browser split it into two copies (video shown twice).
 export const youtubeBlock = (id) =>
   `<figure class="yt-embed" title="youtube:${id}" contenteditable="false"><img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="YouTube video"></figure><p><br></p>`
 
+export const facebookBlock = (url, isPortrait = false) => {
+  const normalized = normalizeFacebookVideoUrl(url) || String(url || '').trim()
+  const encoded = encodeURIComponent(normalized)
+  const reel = Boolean(isPortrait || isFacebookReel(normalized))
+  const safeLabel = escapeAttr(normalized)
+  return `<figure class="fb-embed${reel ? ' fb-embed-reel' : ''}" title="facebook:${encoded}" contenteditable="false"><span class="fb-embed-badge">▶ Facebook ${reel ? 'Reel' : 'Video'}</span><span class="fb-embed-url">${safeLabel}</span></figure><p><br></p>`
+}
+
 // Old/edited content: drop the caption text and make video blocks solid again.
 const lockVideoBlocks = (html) => String(html || '')
   .replace(/<figcaption>\s*▶?\s*YouTube video\s*<\/figcaption>/gi, '')
-  .replace(/<figure class="yt-embed"(?![^>]*contenteditable)/g, '<figure class="yt-embed" contenteditable="false"')
+  .replace(/<figure class="(yt-embed|fb-embed[^"]*)"(?![^>]*contenteditable)/g, '<figure class="$1" contenteditable="false"')
 
 export default function RichTextEditor({ value, onChange, placeholder = 'Write your article…', minHeight = 320 }) {
   const ref = useRef(null)
@@ -45,8 +61,12 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
   const savedRange = useRef(null)
   const [uploading, setUploading] = useState(false)
   const [menu, setMenu] = useState(null) // 'size' | 'color' | 'hilite'
+  const [promptMode, setPromptMode] = useState(null) // 'link' | 'youtube' | 'facebook'
+  const [promptValue, setPromptValue] = useState('')
+  const [promptBusy, setPromptBusy] = useState(false)
   const [error, setError] = useState('')
   const wrapRef = useRef(null)
+  const promptInputRef = useRef(null)
   const [full, setFull] = useState(false)
   const [canFull, setCanFull] = useState(false)
 
@@ -122,9 +142,22 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
     if (sel && sel.rangeCount && ref.current?.contains(sel.anchorNode)) savedRange.current = sel.getRangeAt(0).cloneRange()
   }
   const restoreSelection = () => {
-    ref.current?.focus()
+    const el = ref.current
+    if (!el) return
+    el.focus()
     const sel = window.getSelection()
-    if (savedRange.current && sel) { sel.removeAllRanges(); sel.addRange(savedRange.current) }
+    if (!sel) return
+    if (savedRange.current && el.contains(savedRange.current.commonAncestorContainer)) {
+      sel.removeAllRanges()
+      sel.addRange(savedRange.current)
+      return
+    }
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    range.collapse(false)
+    sel.removeAllRanges()
+    sel.addRange(range)
+    savedRange.current = range.cloneRange()
   }
 
   const exec = (cmd, arg = null) => {
@@ -137,21 +170,49 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
   }
 
   const insertHtml = (html) => {
+    const el = ref.current
+    if (!el) return
     restoreSelection()
-    document.execCommand('insertHTML', false, html)
+    const before = el.innerHTML
+    let inserted = false
+    try {
+      inserted = document.execCommand('insertHTML', false, html)
+    } catch {
+      inserted = false
+    }
+    if (!inserted || el.innerHTML === before) {
+      const sel = window.getSelection()
+      const range = sel && sel.rangeCount && el.contains(sel.anchorNode)
+        ? sel.getRangeAt(0)
+        : (() => {
+            const r = document.createRange()
+            r.selectNodeContents(el)
+            r.collapse(false)
+            return r
+          })()
+      range.deleteContents()
+      const frag = range.createContextualFragment(html)
+      const lastNode = frag.lastChild
+      range.insertNode(frag)
+      if (lastNode && sel) {
+        const after = document.createRange()
+        after.setStartAfter(lastNode)
+        after.collapse(true)
+        sel.removeAllRanges()
+        sel.addRange(after)
+      }
+    }
     saveSelection()
     emit()
   }
 
-  const onPickImages = async (e) => {
-    const files = Array.from(e.target.files || [])
-    e.target.value = ''
+  const uploadAndInsertFiles = async (files) => {
     if (!files.length) return
     setUploading(true); setError('')
     try {
       for (const f of files) {
         const url = await uploadImageFile(f)
-        insertHtml(`<figure class="article-img"><img src="${url}" alt=""></figure><p><br></p>`)
+        insertHtml(`<figure class="article-img"><img src="${escapeAttr(url)}" alt=""></figure><p><br></p>`)
       }
     } catch (err) {
       setError(err.message || 'Image upload failed')
@@ -160,19 +221,130 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
     }
   }
 
-  const addYoutube = () => {
-    const url = window.prompt('Paste YouTube video link')
-    if (!url) return
-    const id = extractYouTubeId(url)
-    if (!id) { setError('That does not look like a YouTube link'); return }
-    setError('')
-    insertHtml(youtubeBlock(id))
+  const onPickImages = async (e) => {
+    const files = Array.from(e.target.files || [])
+    e.target.value = ''
+    await uploadAndInsertFiles(files)
   }
 
-  const addLink = () => {
-    const url = window.prompt('Link address (https://…)')
-    if (!url || !/^https?:\/\//i.test(url.trim())) return
-    exec('createLink', url.trim())
+  const openPrompt = (mode) => {
+    saveSelection()
+    setMenu(null)
+    setError('')
+    if (promptMode === mode) {
+      setPromptMode(null)
+      setPromptValue('')
+      return
+    }
+    setPromptMode(mode)
+    setPromptValue('')
+    setTimeout(() => promptInputRef.current?.focus(), 20)
+  }
+
+  const insertFacebookUrl = async (rawUrl) => {
+    const normalized = normalizeFacebookVideoUrl(rawUrl)
+    if (!normalized) return false
+    let resolvedUrl = normalized
+    let portrait = isFacebookReel(normalized)
+    try {
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 3500)
+      const res = await fetch(`/api/facebook/video-meta?url=${encodeURIComponent(normalized)}`, { signal: controller.signal })
+      clearTimeout(timer)
+      if (res.ok) {
+        const meta = await res.json()
+        if (meta?.resolvedUrl) resolvedUrl = normalizeFacebookVideoUrl(meta.resolvedUrl) || normalized
+        if (typeof meta?.isPortrait === 'boolean') portrait = meta.isPortrait
+      }
+    } catch { /* fall back to normalized URL */ }
+    insertHtml(facebookBlock(resolvedUrl, portrait))
+    return true
+  }
+
+  const submitPrompt = async () => {
+    const raw = promptValue.trim()
+    if (!raw) {
+      setPromptMode(null)
+      return
+    }
+    setError('')
+    if (promptMode === 'link') {
+      const href = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
+      restoreSelection()
+      const sel = window.getSelection()
+      if (sel && !sel.isCollapsed && sel.toString().trim()) {
+        try { document.execCommand('createLink', false, href) } catch {}
+        saveSelection()
+        emit()
+      } else {
+        insertHtml(`<a href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer">${escapeAttr(href)}</a>`)
+      }
+      setPromptMode(null)
+      setPromptValue('')
+      return
+    }
+    if (promptMode === 'youtube') {
+      const id = extractYouTubeId(raw)
+      if (id) {
+        insertHtml(youtubeBlock(id))
+        setPromptMode(null)
+        setPromptValue('')
+        return
+      }
+      if (normalizeFacebookVideoUrl(raw)) {
+        setPromptBusy(true)
+        await insertFacebookUrl(raw)
+        setPromptBusy(false)
+        setPromptMode(null)
+        setPromptValue('')
+        return
+      }
+      setError('Paste a valid YouTube video or Shorts link')
+      return
+    }
+    if (promptMode === 'facebook') {
+      if (normalizeFacebookVideoUrl(raw)) {
+        setPromptBusy(true)
+        await insertFacebookUrl(raw)
+        setPromptBusy(false)
+        setPromptMode(null)
+        setPromptValue('')
+        return
+      }
+      const ytId = extractYouTubeId(raw)
+      if (ytId) {
+        insertHtml(youtubeBlock(ytId))
+        setPromptMode(null)
+        setPromptValue('')
+        return
+      }
+      setError('Paste a valid Facebook video, reel, watch, or fb.watch link')
+    }
+  }
+
+  const onPaste = async (e) => {
+    const files = Array.from(e.clipboardData?.files || []).filter((f) => f.type?.startsWith('image/'))
+    if (files.length) {
+      e.preventDefault()
+      await uploadAndInsertFiles(files)
+      return
+    }
+    const text = (e.clipboardData?.getData('text/plain') || '').trim()
+    if (!text || /\s/.test(text) || !/^https?:\/\//i.test(text)) return
+    if (/^https?:\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be)\//i.test(text)) {
+      const ytId = extractYouTubeId(text)
+      if (ytId) {
+        e.preventDefault()
+        insertHtml(youtubeBlock(ytId))
+        return
+      }
+    }
+    if (normalizeFacebookVideoUrl(text)) {
+      e.preventDefault()
+      setPromptBusy(true)
+      await insertFacebookUrl(text)
+      setPromptBusy(false)
+    }
   }
 
   const Btn = ({ onClick, title, active, children }) => (
@@ -241,11 +413,12 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
         <Btn title="Numbered list" onClick={() => exec('insertOrderedList')}><ListOrdered className="w-4 h-4" /></Btn>
         <Btn title="Quote" onClick={() => exec('formatBlock', '<blockquote>')}><Quote className="w-4 h-4" /></Btn>
         <Sep />
-        <Btn title="Link" onClick={() => { saveSelection(); addLink() }}><Link2 className="w-4 h-4" /></Btn>
+        <Btn title="Link" active={promptMode === 'link'} onClick={() => openPrompt('link')}><Link2 className="w-4 h-4" /></Btn>
         <Btn title="Insert image" onClick={() => { saveSelection(); fileRef.current?.click() }}>
           {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImageIcon className="w-4 h-4" />}
         </Btn>
-        <Btn title="Insert YouTube video" onClick={() => { saveSelection(); addYoutube() }}><Youtube className="w-4 h-4 text-red-600" /></Btn>
+        <Btn title="Insert YouTube video" active={promptMode === 'youtube'} onClick={() => openPrompt('youtube')}><Youtube className="w-4 h-4 text-red-600" /></Btn>
+        <Btn title="Insert Facebook video or reel" active={promptMode === 'facebook'} onClick={() => openPrompt('facebook')}><Facebook className="w-4 h-4 text-blue-600" /></Btn>
         {canFull && (
           <>
             <span className="flex-1" />
@@ -258,6 +431,54 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
         <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={onPickImages} />
       </div>
 
+      {promptMode && (
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2 bg-gray-100/90 border-b border-gray-200">
+          <input
+            ref={promptInputRef}
+            type="text"
+            inputMode="url"
+            value={promptValue}
+            onChange={(e) => setPromptValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                submitPrompt()
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
+                setPromptMode(null)
+              }
+            }}
+            placeholder={
+              promptMode === 'youtube'
+                ? 'Paste YouTube link (watch, shorts, youtu.be)…'
+                : promptMode === 'facebook'
+                  ? 'Paste Facebook video, reel, watch, or fb.watch link…'
+                  : 'Paste link URL (https://…)…'
+            }
+            className="flex-1 min-w-[200px] h-8 px-2.5 text-xs bg-white border border-gray-300 rounded-md focus:outline-none focus:border-red-500"
+          />
+          <button
+            type="button"
+            disabled={promptBusy}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={submitPrompt}
+            className="h-8 px-3 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-60"
+          >
+            {promptBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+            Insert
+          </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => { setPromptMode(null); setPromptValue(''); setError('') }}
+            className="h-8 px-2 rounded-md text-gray-600 hover:bg-gray-200 text-xs inline-flex items-center"
+            aria-label="Cancel"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {error && <p className="px-3 py-1.5 text-xs text-red-600 bg-red-50 border-b border-red-100">{error}</p>}
 
       {/* Editing surface — same classes as the article page so the preview matches */}
@@ -268,6 +489,7 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
         data-placeholder={placeholder}
         onFocus={ensureParagraph}
         onInput={emit}
+        onPaste={onPaste}
         onBlur={() => { saveSelection(); emit() }}
         onKeyUp={saveSelection}
         onMouseUp={saveSelection}
