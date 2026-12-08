@@ -139,7 +139,7 @@ const SafeDate = ({ date, format = 'short', className = '', showClock = false, c
           ? d.toLocaleDateString()
           : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   return (
@@ -743,8 +743,8 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
       setArticleAdSettings(getArticleAdSettings())
       setBusinessAdSettings(getBusinessAdSettings())
       // Server copy (what the admin saved) for every visitor/device
-      fetchArticleAdSettings().then(setArticleAdSettings).catch(() => {})
-      fetchBusinessAdSettings().then(setBusinessAdSettings).catch(() => {})
+      fetchArticleAdSettings().then(setArticleAdSettings).catch(() => { })
+      fetchBusinessAdSettings().then(setBusinessAdSettings).catch(() => { })
       setTrendingSettings(getTrendingSettings())
     }
     loadSettings()
@@ -789,7 +789,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
           const nPrev = niftyMeta.previousClose || niftyMeta.chartPreviousClose
 
           if (typeof sPrice === 'number' && !isNaN(sPrice) && typeof sPrev === 'number' && !isNaN(sPrev) && sPrev > 0 &&
-              typeof nPrice === 'number' && !isNaN(nPrice) && typeof nPrev === 'number' && !isNaN(nPrev) && nPrev > 0) {
+            typeof nPrice === 'number' && !isNaN(nPrice) && typeof nPrev === 'number' && !isNaN(nPrev) && nPrev > 0) {
             const sChange = sPrice - sPrev
             const sPct = (sChange / sPrev) * 100
             const nChange = nPrice - nPrev
@@ -918,9 +918,8 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                         el.scrollTo({ left: Math.round(step * dotIdx), behavior: 'smooth' })
                         setFeaturedSlide(dotIdx)
                       }}
-                      className={`h-1 rounded-full transition-all duration-300 ${
-                        dotIdx === featuredSlide ? 'w-3.5 bg-red-600' : 'w-1.5 bg-gray-400/70'
-                      }`}
+                      className={`h-1 rounded-full transition-all duration-300 ${dotIdx === featuredSlide ? 'w-3.5 bg-red-600' : 'w-1.5 bg-gray-400/70'
+                        }`}
                     />
                   ))}
                 </div>

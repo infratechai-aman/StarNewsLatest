@@ -79,10 +79,21 @@ async function fetchInitialNews() {
     const topNewsIds = new Set(topNews.map(a => a.id))
     const remaining = articles.filter(a => !topNewsIds.has(a.id))
 
-    // Helper to normalize category names for matching
+    // Helper to normalize category names for matching across English, Hindi, and Marathi
+    const SSR_CATEGORY_MAP = {
+      business: 'business', economy: 'business', finance: 'business',
+      'व्यापार': 'business', 'व्यवसाय': 'business', 'उद्योग': 'business',
+      crime: 'crime', murder: 'crime', 'crime & justice': 'crime', 'crime & investigation': 'crime',
+      'अपराध': 'crime', 'गुन्हा': 'crime', 'क्राईम': 'crime', 'खून': 'crime', 'हत्या': 'crime',
+      'अपराध और न्याय': 'crime', 'गुन्हे आणि न्याय': 'crime',
+      national: 'nation', nation: 'nation', india: 'nation',
+      'देश': 'nation', 'राष्ट्रीय': 'nation', 'राष्ट्र': 'nation',
+    }
     const normalizeCategory = (cat) => {
       if (!cat) return ''
-      return (typeof cat === 'string' ? cat : (cat.en || cat.name || '')).toLowerCase().trim()
+      const catStr = typeof cat === 'string' ? cat : (cat.en || cat.hi || cat.mr || cat.name || '')
+      const trimmed = catStr.toLowerCase().trim()
+      return SSR_CATEGORY_MAP[trimmed] || SSR_CATEGORY_MAP[catStr.trim()] || trimmed
     }
 
     // Category sorting matching HomePage.jsx logic
@@ -98,8 +109,11 @@ async function fetchInitialNews() {
     const entertainmentCategories = ['entertainment', 'bollywood', 'movies', 'music']
     const entertainmentNews = remaining.filter(a => entertainmentCategories.includes(normalizeCategory(a.category || a.categoryId))).slice(0, 5)
 
+    // Strictly filter ONLY Crime-category articles for the Crime showcase
     const crimeCategories = ['crime', 'murder']
-    const crimeNews = remaining.filter(a => crimeCategories.includes(normalizeCategory(a.category || a.categoryId))).slice(0, 5)
+    const crimeRemaining = remaining.filter(a => crimeCategories.includes(normalizeCategory(a.category || a.categoryId)))
+    const crimeAll = articles.filter(a => crimeCategories.includes(normalizeCategory(a.category || a.categoryId)))
+    const crimeNews = (crimeRemaining.length >= 3 ? crimeRemaining : crimeAll).slice(0, 5)
 
     const sportsCategories = ['sports']
     const sportsNews = remaining.filter(a => sportsCategories.includes(normalizeCategory(a.category || a.categoryId))).slice(0, 5)
@@ -115,9 +129,7 @@ async function fetchInitialNews() {
 
     const usedIds = new Set([
       ...politicsNews.map(a => a.id),
-      ...businessNews.map(a => a.id),
       ...nationNews.map(a => a.id),
-      ...entertainmentNews.map(a => a.id),
       ...crimeNews.map(a => a.id),
       ...sportsNews.map(a => a.id),
       ...educationNews.map(a => a.id),
