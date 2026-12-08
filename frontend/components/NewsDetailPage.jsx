@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { Eye, Clock, ArrowLeft, Share2, Bookmark, Facebook, Twitter, MessageCircle, Quote } from 'lucide-react'
-import Image from 'next/image'
+import FittedNewsImage from './FittedNewsImage'
 import { getLocalizedText, getLocalizedHtml, getTranslatedCategory } from '@/lib/newsData'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { getArticleAdSettings, fetchArticleAdSettings } from '@/lib/contentStore'
@@ -570,18 +570,17 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
               activeArticle.images?.find((u) => u && !u.includes('transparent.gif'))
             if (!heroImage) return null
             return (
-              <div className="relative aspect-video rounded-xl overflow-hidden shadow-sm border border-gray-100 bg-gray-900 w-full max-w-full min-w-0">
+              <div className="relative aspect-video rounded-xl overflow-hidden shadow-sm border border-gray-100 bg-[#0f111a] w-full max-w-full min-w-0">
                 {/* Blurred copy fills the frame; the real photo is shown whole (portrait photos are not cut) */}
-                <Image src={proxyImageUrl(heroImage)} alt="" aria-hidden="true" fill className="object-cover scale-110 blur-2xl opacity-60" onError={fallbackToPlaceholder} />
-                <Image
+                <FittedNewsImage
                   src={proxyImageUrl(heroImage)}
                   alt={title}
-                  fill
-                  className="object-contain w-full h-full"
+                  sizes="(max-width: 1024px) 100vw, 840px"
+                  backdropClassName="blur-2xl"
                   priority
                   onError={fallbackToPlaceholder}
                 />
-                <div className="absolute top-3 right-3 sm:top-4 sm:right-4 bg-red-600 text-white text-[9px] font-black tracking-widest px-2.5 py-0.5 rounded shadow-sm">
+                <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10 bg-red-600 text-white text-[9px] font-black tracking-widest px-2.5 py-0.5 rounded shadow-sm">
                   FILE PHOTO
                 </div>
               </div>
@@ -643,9 +642,11 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
                     />
                     <div className="my-6 sm:my-8 space-y-6 w-full min-w-0">
                       {galleryImgs.map((img, idx) => (
-                        <div key={idx} className="w-full max-w-full rounded-xl overflow-hidden shadow-sm bg-gray-100">
+                        <div key={idx} className="relative w-full max-w-full rounded-xl overflow-hidden shadow-sm bg-[#0f111a]">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={proxyImageUrl(img)} alt={`${title} - Image ${idx + 2}`} loading="lazy" className="block w-full h-auto max-h-[80vh] object-contain mx-auto" onError={fallbackToPlaceholder} />
+                          <img src={proxyImageUrl(img)} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-55 brightness-75 pointer-events-none" onError={fallbackToPlaceholder} />
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={proxyImageUrl(img)} alt={`${title} - Image ${idx + 2}`} loading="lazy" className="relative z-[1] block w-full h-auto max-h-[80vh] object-contain mx-auto" onError={fallbackToPlaceholder} />
                         </div>
                       ))}
                     </div>
@@ -777,12 +778,11 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
                   className="flex gap-3 sm:gap-4 group cursor-pointer bg-white p-2 rounded-xl hover:bg-gray-50 transition-colors w-full min-w-0"
                   onClick={() => handleRelatedClick(item)}
                 >
-                  <div className="relative w-20 sm:w-24 h-16 sm:h-20 shrink-0 rounded-lg overflow-hidden bg-gray-100">
-                    <Image
+                  <div className="relative w-20 sm:w-24 h-16 sm:h-20 shrink-0 rounded-lg overflow-hidden bg-[#0f111a]">
+                    <FittedNewsImage
                       src={proxyImageUrl(resolveArticleImage(item))}
                       alt={getLocalizedText(item.title, language)}
-                      fill
-                      className="object-cover w-full h-full"
+                      sizes="96px"
                       onError={fallbackToPlaceholder}
                     />
                   </div>
@@ -819,12 +819,11 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
                   <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white text-gray-400 font-bold text-xs sm:text-sm flex items-center justify-center shrink-0 border border-gray-200">
                     {idx + 1}
                   </div>
-                  <div className="relative w-14 sm:w-16 h-10 sm:h-12 shrink-0 rounded-md overflow-hidden bg-gray-100">
-                    <Image
+                  <div className="relative w-14 sm:w-16 h-10 sm:h-12 shrink-0 rounded-md overflow-hidden bg-[#0f111a]">
+                    <FittedNewsImage
                       src={proxyImageUrl(resolveArticleImage(newsItem))}
                       alt=""
-                      fill
-                      className="object-cover w-full h-full"
+                      sizes="64px"
                       onError={fallbackToPlaceholder}
                     />
                   </div>

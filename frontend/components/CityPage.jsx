@@ -12,6 +12,7 @@ import { getLocalizedText } from '@/lib/newsData'
 import { POPULAR_CITIES, INDIAN_CITIES_SORTED } from '@/lib/indianCities'
 import { proxyImageUrl } from '@/lib/imageProxy'
 import { getLocalizedCity } from '@/lib/translations'
+import FittedNewsImage from './FittedNewsImage'
 
 const CITY_ICONS = {
   Mumbai: '/city_icon_mumbai_1789524759210.jpg',
@@ -235,21 +236,20 @@ const CityPage = ({ setCurrentView, setSelectedArticle }) => {
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                         {/* Main Big Article */}
                         <div 
-                            className={`${cityNews.length > 1 ? 'lg:col-span-5' : 'lg:col-span-12'} relative bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-shadow group cursor-pointer min-h-[360px] sm:min-h-[460px] flex flex-col justify-end`}
+                            className={`${cityNews.length > 1 ? 'lg:col-span-5' : 'lg:col-span-12'} relative bg-[#0f111a] rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-shadow group cursor-pointer min-h-[360px] sm:min-h-[460px] flex flex-col justify-end`}
                             onClick={() => handleNewsClick(cityNews[0])}
                         >
-                            <Image 
+                            <FittedNewsImage 
                                 src={proxyImageUrl(cityNews[0].mainImage || cityNews[0].images?.[0] || '/placeholder-news.svg')} 
                                 alt={getLocalizedText(cityNews[0].title, language)}
-                                fill 
-                                className="object-cover w-full h-full" 
+                                sizes="(min-width: 1024px) 540px, 100vw"
                             />
-                            <div className="absolute inset-0 bg-gradient-to-t from-[#0f111a]/95 via-[#0f111a]/45 to-transparent"></div>
+                            <div className="absolute inset-0 bg-gradient-to-t from-[#0f111a]/95 via-[#0f111a]/45 to-transparent z-[2] pointer-events-none"></div>
                             
-                            <div className="absolute top-3.5 left-3.5 bg-red-600 text-white text-[10px] font-black uppercase px-3 py-1 rounded-full shadow-md">
+                            <div className="absolute top-3.5 left-3.5 z-10 bg-red-600 text-white text-[10px] font-black uppercase px-3 py-1 rounded-full shadow-md">
                                 {getLocalizedCity(selectedCity || cityNews[0].city || 'Mumbai', language).toUpperCase()}
                             </div>
-                            <div className="absolute top-3.5 right-3.5 bg-black/60 backdrop-blur-md text-white text-[10px] font-bold uppercase px-2.5 py-1 rounded-full shadow-md flex items-center gap-1">
+                            <div className="absolute top-3.5 right-3.5 z-10 bg-black/60 backdrop-blur-md text-white text-[10px] font-bold uppercase px-2.5 py-1 rounded-full shadow-md flex items-center gap-1">
                                 {language === 'mr' ? '२ तासांपूर्वी' : language === 'hi' ? '२ घंटे पहले' : '2 hrs ago'}
                             </div>
                             
@@ -271,17 +271,16 @@ const CityPage = ({ setCurrentView, setSelectedArticle }) => {
                             <div className="lg:col-span-7 grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
                                 {cityNews.slice(1, 5).map((item, idx) => (
                                     <div key={item.id} onClick={() => handleNewsClick(item)} className="bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all cursor-pointer group flex flex-col border border-gray-100/90">
-                                        <div className="relative aspect-[16/10] overflow-hidden bg-gray-100">
-                                            <Image 
+                                        <div className="relative aspect-[16/10] overflow-hidden bg-[#0f111a]">
+                                            <FittedNewsImage 
                                                 src={proxyImageUrl(item.mainImage || item.images?.[0] || '/placeholder-news.svg')} 
                                                 alt={getLocalizedText(item.title, language)}
-                                                fill 
-                                                className="object-cover w-full h-full" 
+                                                sizes="(max-width: 768px) 100vw, 320px"
                                             />
-                                            <div className="absolute top-2.5 left-2.5 bg-red-600 text-white text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full shadow-sm">
+                                            <div className="absolute top-2.5 left-2.5 z-10 bg-red-600 text-white text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full shadow-sm">
                                                 {getLocalizedCity(selectedCity || item.city || 'Mumbai', language).toUpperCase()}
                                             </div>
-                                            <div className="absolute top-2.5 right-2.5 bg-black/60 backdrop-blur-md text-white text-[9px] font-bold uppercase px-2 py-0.5 rounded-full shadow-sm">
+                                            <div className="absolute top-2.5 right-2.5 z-10 bg-black/60 backdrop-blur-md text-white text-[9px] font-bold uppercase px-2 py-0.5 rounded-full shadow-sm">
                                                 {idx + 1 * 4} {language === 'mr' ? (idx % 2 === 0 ? 'तासांपूर्वी' : 'दिवसांपूर्वी') : language === 'hi' ? (idx % 2 === 0 ? 'घंटे पहले' : 'दिन पहले') : (idx % 2 === 0 ? 'hrs ago' : 'days ago')}
                                             </div>
                                         </div>

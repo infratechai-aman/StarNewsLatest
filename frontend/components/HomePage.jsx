@@ -28,6 +28,7 @@ import { Store, ChevronRight } from 'lucide-react'
 import WeatherWidget from './WeatherWidget'
 import ReporterApplicationModal from './ReporterApplicationModal'
 import LazyYouTube from './LazyYouTube'
+import FittedNewsImage from './FittedNewsImage'
 
 // WhatsApp Icon Component
 const WhatsAppIcon = ({ className }) => (
@@ -205,18 +206,16 @@ const NewsBox = ({ item, onClick, language }) => {
       className="premium-card group cursor-pointer overflow-hidden bg-white border border-gray-200/60 shadow-sm hover:shadow-md rounded-xl md:rounded-2xl transition-all duration-300 mb-4 md:mb-0"
       onClick={() => onClick(item)}
     >
-      <div className="relative aspect-[4/3] md:aspect-[16/10] overflow-hidden bg-gray-100">
-        <Image
+      <div className="relative aspect-[4/3] md:aspect-[16/10] overflow-hidden bg-[#0f111a]">
+        <FittedNewsImage
           src={images[currentImageIndex] || '/placeholder-news.svg'}
           alt={title}
-          fill
-          className="object-cover w-full h-full"
           onError={fallbackNewsImage}
           sizes="(max-width: 768px) 100vw, 33vw"
           unoptimized={true}
           referrerPolicy="no-referrer"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent z-[2] pointer-events-none" />
         {category && (
           <Badge className="absolute top-4 left-0 bg-[#cd4a4c] text-white text-[13px] md:text-[14px] font-bold px-3 py-1 md:py-1.5 rounded-l-none rounded-r-md shadow-md z-10 border-none tracking-normal capitalize">
             {category}
@@ -913,24 +912,14 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               <div
                 key={item.id}
                 onClick={() => handleNewsClick(item)}
-                className="relative w-full min-w-full sm:w-[340px] sm:min-w-[340px] h-[72dvh] sm:h-auto sm:aspect-square rounded-none sm:rounded-[32px] overflow-hidden cursor-pointer snap-center shadow-lg border-y sm:border border-gray-100 bg-[#0b0e16]"
+                className="relative w-full min-w-full aspect-square sm:w-[340px] sm:min-w-[340px] sm:aspect-square rounded-none sm:rounded-[32px] overflow-hidden cursor-pointer snap-center shadow-lg border-y sm:border border-gray-100 bg-[#0b0e16]"
               >
-                {/* Blurred ambient fill + whole uncropped photo fitted cleanly inside */}
-                <Image
-                  src={proxyImageUrl(resolveNewsImage(item))}
-                  alt=""
-                  aria-hidden="true"
-                  fill
-                  sizes="(max-width: 640px) 100vw, 340px"
-                  className="object-cover scale-110 blur-2xl opacity-65 brightness-75 pointer-events-none"
-                  onError={fallbackNewsImage}
-                />
-                <Image
+                {/* Whole uncropped picture fitted inside square card; leftover space blurred */}
+                <FittedNewsImage
                   src={proxyImageUrl(resolveNewsImage(item))}
                   alt={getLocalizedText(item.title, language) || 'News Image'}
-                  fill
                   sizes="(max-width: 640px) 100vw, 340px"
-                  className="object-contain w-full h-full z-[1]"
+                  backdropClassName="blur-2xl opacity-65"
                   onError={fallbackNewsImage}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-black/10 z-[2] pointer-events-none"></div>
@@ -940,11 +929,11 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                     <ChevronRight className="w-3 h-3 opacity-85" />
                   </div>
                 )}
-                <div className="absolute bottom-0 left-0 p-6 w-full z-10">
-                  <Badge className="bg-red-600 text-white border-none mb-3 px-4 py-1.5 font-black uppercase text-[10px] tracking-[0.2em] shadow-xl">
+                <div className="absolute bottom-0 left-0 p-4 sm:p-6 w-full z-10">
+                  <Badge className="bg-red-600 text-white border-none mb-2 sm:mb-3 px-3 sm:px-4 py-1 sm:py-1.5 font-black uppercase text-[10px] tracking-[0.2em] shadow-xl">
                     {idx === 0 ? (t('topStory') || 'Top Story') : (getTranslatedCategory(item.category, t, language) || 'Featured')}
                   </Badge>
-                  <h3 className="text-2xl font-heading font-black text-white leading-[1.35] tracking-normal drop-shadow-2xl">
+                  <h3 className="text-xl sm:text-2xl font-heading font-black text-white leading-[1.35] tracking-normal line-clamp-3 drop-shadow-2xl">
                     {getLocalizedText(item.title, language)}
                   </h3>
                   <SafeDate
@@ -952,7 +941,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                     format="long"
                     showClock={true}
                     clockClassName="w-3.5 h-3.5 text-red-500"
-                    className="mt-3 flex items-center gap-2 text-white/75 text-xs font-bold"
+                    className="mt-2 sm:mt-3 flex items-center gap-2 text-white/75 text-xs font-bold"
                   />
                 </div>
               </div>
@@ -1064,21 +1053,20 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               <div
                 key={item.id}
                 onClick={() => handleNewsClick(item)}
-                className="relative h-full overflow-hidden cursor-pointer group bg-gray-100 rounded-xl shadow-md"
+                className="relative h-full overflow-hidden cursor-pointer group bg-[#0f111a] rounded-xl shadow-md"
               >
                 {/* Whole poster visible (news photos here are often text posters); blurred copy fills the sides */}
-                <Image src={proxyImageUrl(resolveNewsImage(item))} alt="" aria-hidden="true" fill sizes="660px" className="object-cover scale-110 blur-2xl opacity-70" onError={fallbackNewsImage} />
-                <Image
+                <FittedNewsImage
                   src={proxyImageUrl(resolveNewsImage(item))}
                   alt={getLocalizedText(item.title, language)}
-                  fill
                   sizes="(min-width: 1024px) 660px, 100vw"
-                  className="object-contain w-full h-full transition-transform duration-700 group-hover:scale-[1.02]"
+                  backdropClassName="blur-2xl opacity-70"
+                  className="transition-transform duration-700 group-hover:scale-[1.02]"
                   priority={idx === 0}
                   onError={fallbackNewsImage}
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/35 to-transparent rounded-xl"></div>
-                <div className="absolute bottom-0 left-0 px-5 pb-4 pt-10 w-full">
+                <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/35 to-transparent rounded-xl z-[2] pointer-events-none"></div>
+                <div className="absolute bottom-0 left-0 px-5 pb-4 pt-10 w-full z-10">
                   <div className="flex flex-wrap gap-2 mb-2">
                     {idx === 0 && <Badge className="bg-red-600 text-white border-none text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-sm">{t('topStory') || 'Top Story'}</Badge>}
                     {item.category && (
@@ -1108,13 +1096,11 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                 onClick={() => handleNewsClick(item)}
                 className="flex flex-col flex-1 min-h-0 cursor-pointer group bg-white border border-gray-100 hover:border-red-200 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all duration-300"
               >
-                <div className="relative w-full flex-1 min-h-0 overflow-hidden bg-gray-100">
-                  <Image
+                <div className="relative w-full flex-1 min-h-0 overflow-hidden bg-[#0f111a]">
+                  <FittedNewsImage
                     src={proxyImageUrl(resolveNewsImage(item))}
                     alt={getLocalizedText(item.title, language)}
-                    fill
                     sizes="(min-width: 1024px) 320px, 100vw"
-                    className="object-cover w-full h-full"
                     onError={fallbackNewsImage}
                   />
                   <div className="absolute top-2 left-2 z-10">
@@ -1213,12 +1199,11 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
             <div className="grid grid-cols-4 gap-4">
               {cleanLatestNews.slice(0, 4).map((item, idx) => (
                 <div key={item.id} onClick={() => handleNewsClick(item)} className="cursor-pointer group flex flex-col h-full">
-                  <div className="relative aspect-[4/3] overflow-hidden bg-gray-100 mb-3 rounded-lg shadow-sm">
-                    <Image
+                  <div className="relative aspect-[4/3] overflow-hidden bg-[#0f111a] mb-3 rounded-lg shadow-sm">
+                    <FittedNewsImage
                       src={proxyImageUrl(resolveNewsImage(item))}
                       alt={getLocalizedText(item.title, language)}
-                      fill
-                      className="object-cover w-full h-full"
+                      sizes="(min-width: 1024px) 220px, 50vw"
                       onError={fallbackNewsImage}
                     />
                   </div>
@@ -1291,39 +1276,38 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
         </div>
       )}
 
-      {/* CRIME & INVESTIGATION SHOWCASE — Crime Scene Atmospheric Dark Style (Crime-only articles) */}
+      {/* CRIME & INVESTIGATION SHOWCASE — Exact Crime Scene Atmospheric Dark Style (Crime-only articles) */}
       {cleanCrimeNews.length > 0 && (
         <section className="mb-10 w-full lg:max-w-[1340px] lg:mx-auto px-3 sm:px-4 lg:px-6">
-          <div className="relative text-white py-7 sm:py-10 px-4 sm:px-6 lg:px-10 overflow-hidden shadow-2xl rounded-2xl border border-red-500/20 bg-[#09090d]">
-            {/* Atmospheric Crime Scene background image (handcuffs, fingerprint & caution tape) */}
-            <div className="absolute inset-0 z-0">
-              <Image src="/crime-investigation-bg.jpg" alt="" fill className="object-cover object-top" priority />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#09090d]/95 via-[#0e0a0c]/75 to-[#0a0a0f]/65"></div>
-              <div className="absolute inset-0 bg-gradient-to-b from-transparent via-[#0b0a0f]/55 to-[#09090d]/95"></div>
+          <div className="relative text-white py-6 sm:py-8 px-4 sm:px-6 lg:px-8 overflow-hidden shadow-[0_20px_60px_rgba(0,0,0,0.75)] rounded-2xl border border-red-500/35 ring-1 ring-white/10 bg-[#08080c]">
+            {/* Full-vibrancy Crime Scene background layer (red splashes, handcuffs, fingerprint & caution tape) */}
+            <div className="absolute inset-0 z-0 pointer-events-none">
+              <Image src="/crime-investigation-bg.jpg" alt="" fill className="object-cover object-center" priority />
+              <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/35"></div>
             </div>
 
             {/* Header row */}
-            <div className="flex items-end justify-between mb-5 sm:mb-6 relative z-10 gap-4">
+            <div className="flex items-end justify-between mb-4 sm:mb-5 relative z-10 gap-4">
               <div>
-                <h2 className="font-black text-2xl sm:text-3xl lg:text-4xl leading-[1.35] tracking-normal">
-                  {t('crime') || 'Crime'} &amp; <span className="text-red-500">{t('investigation') || 'Investigation'}</span>
+                <h2 className="font-black text-2xl sm:text-3xl lg:text-[34px] leading-[1.35] tracking-normal drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)]">
+                  {t('crime') || 'Crime'} &amp; <span className="text-[#ef2323]">{t('investigation') || 'Investigation'}</span>
                 </h2>
-                <p className="text-[11px] sm:text-[12px] text-gray-300 mt-1">{t('crimeTagline') || 'Crime, police action and investigation of every major case'}</p>
+                <p className="text-[11px] sm:text-[13px] text-gray-200/90 mt-0.5 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">{t('crimeTagline') || 'Crime, police action and investigation of every major case'}</p>
               </div>
-              <Button variant="outline" size="sm" className="text-white border-white/20 bg-white/10 hover:bg-red-600 hover:border-red-500 hover:text-white font-black text-xs px-3.5 sm:px-5 h-8 sm:h-9 rounded-lg transition-all backdrop-blur-sm shrink-0" onClick={() => handleCategoryClick('crime')}>
+              <Button variant="outline" size="sm" className="text-white border-white/25 bg-black/50 hover:bg-red-600 hover:border-red-500 hover:text-white font-bold text-xs px-4 h-9 rounded-xl transition-all backdrop-blur-md shrink-0 shadow-lg" onClick={() => handleCategoryClick('crime')}>
                 {t('viewAll') || 'View All'} <ChevronRight className="ml-1 w-3.5 h-3.5" />
               </Button>
             </div>
 
-            {/* Crime Alert Strip (replacing financial ticker with Crime Desk Live Alert) */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-6 bg-[#1a0a0d]/85 backdrop-blur-md border border-red-500/25 px-4 sm:px-6 py-2.5 sm:py-3 mb-6 relative z-10 rounded-xl shadow-inner">
+            {/* Crime Alert Strip matching red frosted ticker bar */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-6 bg-gradient-to-r from-[#28070c]/85 via-[#14080a]/85 to-[#28070c]/85 backdrop-blur-md border border-red-500/35 px-4 sm:px-6 py-2.5 sm:py-3 mb-5 sm:mb-6 relative z-10 rounded-xl shadow-[0_0_25px_rgba(220,38,38,0.18)]">
               <div className="flex items-center gap-3 shrink-0">
-                <span className="text-xs font-black text-red-500 uppercase tracking-wider flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                <span className="text-xs font-black text-[#ef2323] uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[#ef2323] animate-pulse" />
                   {t('crimeAlertLabel') || 'CRIME ALERT'}
                 </span>
                 <span className="text-white/20">|</span>
-                <span className="text-xs font-bold text-white/90 uppercase tracking-wider">
+                <span className="text-xs font-bold text-white/95 uppercase tracking-wider">
                   {cleanCrimeNews[0]?.city || 'PUNE • MAHARASHTRA'}
                 </span>
               </div>
@@ -1333,7 +1317,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                   onClick={() => handleNewsClick(cleanCrimeNews[0])}
                   className="flex items-center gap-2.5 text-left min-w-0 group pt-1.5 sm:pt-0 border-t border-white/10 sm:border-t-0"
                 >
-                  <span className="text-[11px] font-black text-red-500 uppercase tracking-wider shrink-0">
+                  <span className="text-[11px] font-black text-[#ef2323] uppercase tracking-wider shrink-0">
                     {t('latestCrimeAlert') || 'LATEST'}
                   </span>
                   <span className="text-xs sm:text-sm font-bold text-white group-hover:text-red-300 transition-colors line-clamp-1">
@@ -1352,24 +1336,21 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                   <div
                     key={item.id}
                     onClick={() => handleNewsClick(item)}
-                    className="min-w-[270px] sm:min-w-0 flex-1 snap-start cursor-pointer group overflow-hidden relative bg-[#12131a]/90 border border-white/15 hover:border-red-500/50 transition-all rounded-xl hover:bg-[#191a24] flex flex-col shadow-xl"
+                    className="min-w-[270px] sm:min-w-0 flex-1 snap-start cursor-pointer group overflow-hidden relative bg-[#111218]/90 border border-white/20 hover:border-red-500/60 transition-all rounded-xl hover:bg-[#161720] flex flex-col shadow-[0_10px_30px_rgba(0,0,0,0.65)]"
                   >
                     <div className="relative aspect-[16/10] overflow-hidden bg-[#0b0d14] rounded-t-xl">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={crimeImg} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-50 pointer-events-none" onError={fallbackNewsImage} />
-                      <Image
+                      <FittedNewsImage
                         src={crimeImg}
                         alt={getLocalizedText(item.title, language)}
-                        fill
-                        className="object-contain w-full h-full z-[1]"
+                        sizes="(max-width: 640px) 270px, 33vw"
                         onError={fallbackNewsImage}
                       />
-                      <span className="absolute top-2.5 left-2.5 z-10 bg-red-600 text-white text-[9px] font-black px-2.5 py-1 uppercase tracking-wider rounded shadow-md">
+                      <span className="absolute top-2.5 left-2.5 z-10 bg-white/95 text-[#b91c1c] text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-md">
                         {t('crime') || 'Crime'}
                       </span>
                     </div>
-                    <div className="p-3.5 flex-1 flex flex-col justify-between">
-                      <h4 className="text-[13px] sm:text-[14px] font-bold text-white leading-[1.42] tracking-normal line-clamp-2 group-hover:text-red-400 transition-colors">
+                    <div className="p-3.5 sm:p-4 bg-gradient-to-b from-[#161720]/95 to-[#0c0d12] border-t border-white/10 flex-1 flex flex-col justify-between">
+                      <h4 className="text-[13px] sm:text-[15px] font-bold text-white leading-[1.42] tracking-normal line-clamp-2 group-hover:text-red-400 transition-colors">
                         {getLocalizedText(item.title, language)}
                       </h4>
                       <SafeDate
@@ -1425,9 +1406,9 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               </div>
               {cleanPoliticsNews[0] && (
                 <div onClick={() => handleNewsClick(cleanPoliticsNews[0])} className="cursor-pointer group mb-3">
-                  <div className="relative aspect-video overflow-hidden bg-gray-100 mb-2 rounded-lg">
-                    <Image src={proxyImageUrl(resolveNewsImage(cleanPoliticsNews[0]))} alt="Politics" fill className="object-cover w-full h-full" onError={fallbackNewsImage} />
-                    <Badge className="absolute top-2 left-2 bg-red-600 text-white border-none text-[9px] font-black uppercase px-2 py-0.5 tracking-wider rounded-sm">{t('politics') || 'Politics'}</Badge>
+                  <div className="relative aspect-video overflow-hidden bg-[#0f111a] mb-2 rounded-lg">
+                    <FittedNewsImage src={proxyImageUrl(resolveNewsImage(cleanPoliticsNews[0]))} alt={getLocalizedText(cleanPoliticsNews[0].title, language) || 'Politics'} sizes="(min-width: 1024px) 420px, 100vw" onError={fallbackNewsImage} />
+                    <Badge className="absolute top-2 left-2 z-10 bg-red-600 text-white border-none text-[9px] font-black uppercase px-2 py-0.5 tracking-wider rounded-sm">{t('politics') || 'Politics'}</Badge>
                   </div>
                   <h3 className="font-bold text-[14px] leading-tight group-hover:text-red-600 transition-colors mb-1">{getLocalizedText(cleanPoliticsNews[0].title, language)}</h3>
                   <SafeDate date={cleanPoliticsNews[0].publishedAt} format="short" showClock={true} className="text-[10px] text-gray-400 flex items-center gap-1" />
@@ -1436,8 +1417,8 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               <div className="space-y-0">
                 {cleanPoliticsNews.slice(1, 3).map((item, idx) => (
                   <div key={item.id} onClick={() => handleNewsClick(item)} className={`flex gap-3 cursor-pointer group py-3 ${idx < 1 ? 'border-b border-gray-100' : ''}`}>
-                    <div className="relative w-24 h-16 flex-shrink-0 overflow-hidden bg-gray-100 rounded-md">
-                      <Image src={proxyImageUrl(resolveNewsImage(item))} alt={getLocalizedText(item.title, language)} fill className="object-cover w-full h-full" onError={fallbackNewsImage} />
+                    <div className="relative w-24 h-16 flex-shrink-0 overflow-hidden bg-[#0f111a] rounded-md">
+                      <FittedNewsImage src={proxyImageUrl(resolveNewsImage(item))} alt={getLocalizedText(item.title, language)} sizes="96px" onError={fallbackNewsImage} />
                     </div>
                     <div className="min-w-0">
                       <h4 className="text-[12px] font-bold text-gray-900 leading-[1.4] line-clamp-2 group-hover:text-red-600 transition-colors">{getLocalizedText(item.title, language)}</h4>
@@ -1458,9 +1439,9 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               </div>
               {cleanNationNews[0] && (
                 <div onClick={() => handleNewsClick(cleanNationNews[0])} className="cursor-pointer group mb-3">
-                  <div className="relative aspect-video overflow-hidden bg-gray-100 mb-2 rounded-lg">
-                    <Image src={proxyImageUrl(resolveNewsImage(cleanNationNews[0]))} alt="National News" fill className="object-cover w-full h-full" onError={fallbackNewsImage} />
-                    <Badge className="absolute top-2 left-2 bg-gray-900 text-white border-none text-[9px] font-black uppercase px-2 py-0.5 tracking-wider rounded-sm">{t('nation') || 'Nation'}</Badge>
+                  <div className="relative aspect-video overflow-hidden bg-[#0f111a] mb-2 rounded-lg">
+                    <FittedNewsImage src={proxyImageUrl(resolveNewsImage(cleanNationNews[0]))} alt={getLocalizedText(cleanNationNews[0].title, language) || 'National News'} sizes="(min-width: 1024px) 420px, 100vw" onError={fallbackNewsImage} />
+                    <Badge className="absolute top-2 left-2 z-10 bg-gray-900 text-white border-none text-[9px] font-black uppercase px-2 py-0.5 tracking-wider rounded-sm">{t('nation') || 'Nation'}</Badge>
                   </div>
                   <h3 className="font-bold text-[14px] leading-[1.42] group-hover:text-red-600 transition-colors mb-1">{getLocalizedText(cleanNationNews[0].title, language)}</h3>
                   <SafeDate date={cleanNationNews[0].publishedAt} format="short" showClock={true} className="text-[10px] text-gray-400 flex items-center gap-1" />
@@ -1469,8 +1450,8 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               <div className="space-y-0">
                 {cleanNationNews.slice(1, 3).map((item, idx) => (
                   <div key={item.id} onClick={() => handleNewsClick(item)} className={`flex gap-3 cursor-pointer group py-3 ${idx < 1 ? 'border-b border-gray-100' : ''}`}>
-                    <div className="relative w-24 h-16 flex-shrink-0 overflow-hidden bg-gray-100 rounded-md">
-                      <Image src={proxyImageUrl(resolveNewsImage(item))} alt={getLocalizedText(item.title, language)} fill className="object-cover w-full h-full" onError={fallbackNewsImage} />
+                    <div className="relative w-24 h-16 flex-shrink-0 overflow-hidden bg-[#0f111a] rounded-md">
+                      <FittedNewsImage src={proxyImageUrl(resolveNewsImage(item))} alt={getLocalizedText(item.title, language)} sizes="96px" onError={fallbackNewsImage} />
                     </div>
                     <div className="min-w-0">
                       <h4 className="text-[12px] font-bold text-gray-900 leading-[1.4] line-clamp-2 group-hover:text-red-600 transition-colors">{getLocalizedText(item.title, language)}</h4>

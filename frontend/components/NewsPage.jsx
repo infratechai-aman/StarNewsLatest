@@ -12,6 +12,7 @@ import { news, categories } from '@/lib/api'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { getLocalizedText, getTranslatedCategory } from '@/lib/newsData'
 import { proxyImageUrl } from '@/lib/imageProxy'
+import FittedNewsImage from './FittedNewsImage'
 
 const ARTICLES_PER_PAGE = 30
 
@@ -195,7 +196,7 @@ const NewsPage = ({ setSelectedArticle, setCurrentView, newsPageState, setNewsPa
       <div className="relative w-full rounded-[24px] overflow-hidden mb-8 h-[160px] md:h-[200px] shadow-sm">
         <Image src="/city_icon_delhi_1789524771933.jpg" alt="All News" fill className="absolute inset-0 object-cover" priority />
         <div className="absolute inset-0 bg-gradient-to-r from-white/95 via-white/80 to-transparent" />
-        
+
         <div className="relative z-10 w-full h-full flex items-center justify-between p-6 md:px-12">
           {/* Left Text */}
           <div className="max-w-md">
@@ -307,8 +308,8 @@ const NewsPage = ({ setSelectedArticle, setCurrentView, newsPageState, setNewsPa
             onClick={() => viewArticle(article)}
           >
             {/* Image Container */}
-            <div className="relative overflow-hidden bg-gray-100 w-[118px] shrink-0 self-stretch min-h-[96px] sm:w-full sm:min-h-0 sm:aspect-[16/10]">
-              <Image
+            <div className="relative overflow-hidden bg-[#0f111a] w-[118px] shrink-0 self-stretch min-h-[96px] sm:w-full sm:min-h-0 sm:aspect-[16/10]">
+              <FittedNewsImage
                 src={proxyImageUrl(
                   (article.thumbnails && article.thumbnails[0]) ||
                   article.thumbnailUrl ||
@@ -316,8 +317,7 @@ const NewsPage = ({ setSelectedArticle, setCurrentView, newsPageState, setNewsPa
                   '/placeholder-news.svg'
                 )}
                 alt={(article && article.title) ? (getLocalizedText(article.title, language) || article.title) : 'News Article'}
-                fill
-                className="object-cover w-full h-full transition-transform duration-500 group-hover:scale-[1.03]"
+                className="transition-transform duration-500 group-hover:scale-[1.03]"
                 sizes="(max-width: 640px) 118px, (max-width: 1024px) 50vw, 25vw"
                 priority={idx === 0}
                 onError={(e) => {
@@ -325,7 +325,7 @@ const NewsPage = ({ setSelectedArticle, setCurrentView, newsPageState, setNewsPa
                   e.currentTarget.srcset = '';
                 }}
               />
-              
+
               {/* Top-Left Category Badge */}
               <div className="absolute top-3 left-3 z-10 hidden sm:block">
                 <Badge className="bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold px-3 py-1 rounded-full border-none shadow-sm capitalize">
