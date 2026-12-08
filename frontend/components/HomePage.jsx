@@ -1299,8 +1299,8 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               </Button>
             </div>
 
-            {/* Crime Alert Strip matching red frosted ticker bar */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-6 bg-gradient-to-r from-[#28070c]/85 via-[#14080a]/85 to-[#28070c]/85 backdrop-blur-md border border-red-500/35 px-4 sm:px-6 py-2.5 sm:py-3 mb-5 sm:mb-6 relative z-10 rounded-xl shadow-[0_0_25px_rgba(220,38,38,0.18)]">
+            {/* Crime Alert Strip - translucent frosted glassmorphism letting backdrop glow subtly through */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-6 bg-white/[0.06] bg-gradient-to-r from-red-950/30 via-white/[0.05] to-red-950/30 backdrop-blur-xl backdrop-saturate-150 border border-white/20 ring-1 ring-inset ring-white/10 px-4 sm:px-6 py-2.5 sm:py-3 mb-5 sm:mb-6 relative z-10 rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.16)]">
               <div className="flex items-center gap-3 shrink-0">
                 <span className="text-xs font-black text-[#ef2323] uppercase tracking-wider flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-[#ef2323] animate-pulse" />
