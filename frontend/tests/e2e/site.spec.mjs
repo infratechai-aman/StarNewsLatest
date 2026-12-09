@@ -111,3 +111,75 @@ test('BUG-024 regression: newest article is listed on the News page on every scr
   await page.goto('/?view=news')
   await expect(page.locator('main').getByText('Kalepadal police: serious questions raised').filter({ visible: true }).first()).toBeVisible()
 })
+
+test('article media links hydrate into YT/FB players & images without red drop-cap', async ({ page }) => {
+  await page.goto('/?article=a3')
+  const prose = page.locator('.article-prose-content').first()
+  await expect(prose.locator('iframe[src*="youtube-nocookie.com/embed/dQw4w9WgXcQ"]')).toBeVisible()
+  await expect(prose.locator('iframe[src*="facebook.com/plugins/video.php"]')).toBeVisible()
+  await expect(prose.locator('figure.article-img img')).toBeVisible()
+
+  const firstLetterSize = await prose.evaluate((el) => {
+    const p = el.querySelector('p')
+    if (!p) return null
+    return {
+      pFontSize: parseFloat(getComputedStyle(p).fontSize),
+      firstLetterFloat: getComputedStyle(p, '::first-letter').float,
+      firstLetterColor: getComputedStyle(p, '::first-letter').color,
+    }
+  })
+  expect(firstLetterSize).toBeTruthy()
+  expect(firstLetterSize.firstLetterFloat).toBe('none')
+  expect(firstLetterSize.firstLetterColor).not.toBe('rgb(229, 57, 53)')
+})
+
+test('About Us, Privacy Policy & Footer use StarNews branding without public phone numbers', async ({ page }) => {
+  await page.goto('/?view=about')
+  await expect(page.locator('main')).toContainText('The Voice of Punekars')
+  await expect(page.locator('main')).toContainText('modern digital media platform')
+  const aboutText = await page.locator('main').innerText()
+  expect(aboutText).not.toMatch(/Pune Majha|70208|70280/i)
+
+  await page.goto('/?view=privacy')
+  await expect(page.locator('main')).toContainText('Privacy Policy Of StarNews')
+  await expect(page.locator('main')).toContainText('Remember Me')
+  await expect(page.locator('main')).toContainText('Google AdSense')
+  const privacyText = await page.locator('main').innerText()
+  expect(privacyText).not.toMatch(/Pune Majha|70208|70280|punemajha/i)
+
+  const footerText = await page.locator('footer').innerText()
+  expect(footerText).toContain('contact@starnews.in')
+  expect(footerText).not.toMatch(/70208|70280/)
+})
+
+test('Google AdSense injects head tags & renders article/home units without loading on login', async ({ page }) => {
+  await page.route('**/pagead2.googlesyndication.com/**', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: 'window.adsbygoogle = window.adsbygoogle || [];' }))
+  await page.route('**/api/ads/adsense*', r => r.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      settings: {
+        enabled: true,
+        clientId: 'ca-pub-1234567890123456',
+        autoAdsEnabled: true,
+        verifyMetaEnabled: true,
+        testMode: true,
+        slots: {
+          homeTop: { enabled: true, slotId: '1111111111', format: 'horizontal', fullWidthResponsive: true },
+          articleInArticle: { enabled: true, slotId: '2222222222', format: 'fluid', layout: 'in-article', fullWidthResponsive: true },
+          multiplexMatched: { enabled: true, slotId: '3333333333', format: 'autorelaxed', fullWidthResponsive: true },
+        },
+      },
+    }),
+  }))
+
+  await page.goto('/?article=a3')
+  await expect(page.locator('meta[name="google-adsense-account"]')).toHaveAttribute('content', 'ca-pub-1234567890123456')
+  await expect(page.locator('script[src*="adsbygoogle.js?client=ca-pub-1234567890123456"]')).toHaveCount(1)
+  await expect(page.locator('ins.adsbygoogle[data-ad-slot="2222222222"]')).toBeAttached()
+  await expect(page.locator('ins.adsbygoogle[data-ad-slot="3333333333"]')).toBeAttached()
+  await expect(page.locator('ins.adsbygoogle[data-adtest="on"]').first()).toBeAttached()
+
+  await page.goto('/?view=login')
+  await expect(page.locator('ins.adsbygoogle')).toHaveCount(0)
+})

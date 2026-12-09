@@ -142,7 +142,15 @@ export function isDirectImageUrl(url) {
   if (!/^https?:\/\//i.test(trimmed)) return false
   try {
     const parsed = new URL(trimmed)
-    return /\.(?:jpe?g|png|gif|webp|avif|bmp)$/i.test(parsed.pathname) || /^\/api\/file\/[A-Za-z0-9_-]+$/i.test(parsed.pathname)
+    const host = parsed.hostname.toLowerCase()
+    if (/\.(?:jpe?g|png|gif|webp|avif|bmp)$/i.test(parsed.pathname)) return true
+    if (/^\/api\/file\/[A-Za-z0-9_-]+$/i.test(parsed.pathname)) return true
+    if (host === 'images.unsplash.com' && parsed.pathname.startsWith('/photo-')) return true
+    if (host.endsWith('.googleusercontent.com') && parsed.pathname.length > 4) return true
+    if (host === 'firebasestorage.googleapis.com' && parsed.searchParams.get('alt') === 'media') return true
+    const fmt = (parsed.searchParams.get('fm') || parsed.searchParams.get('format') || '').toLowerCase()
+    if (/^(?:jpe?g|png|gif|webp|avif)$/.test(fmt)) return true
+    return false
   } catch {
     return false
   }
@@ -231,7 +239,7 @@ export function hydrateInlineMediaLinks(html, options = {}) {
         /<figure[^>]*class="([^"]*\bfb-embed\b[^"]*)"[^>]*title="facebook:([^"]+)"[^>]*>[\s\S]*?<\/figure>/g,
         (_, cls, encodedUrl) => {
           let rawUrl = encodedUrl
-          try { rawUrl = decodeURIComponent(encodedUrl) } catch {}
+          try { rawUrl = decodeURIComponent(encodedUrl) } catch { }
           return buildFacebookPlayerHtml(rawUrl, /\bfb-embed-reel\b/.test(cls))
         }
       )

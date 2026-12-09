@@ -274,7 +274,7 @@ const PrivacyPolicyPage = () => {
                             {c.contactDesc}
                         </p>
                         <p className="text-red-600 font-medium mt-2">
-                            contact@starnews.in | +91 70208 73300
+                            contact@starnews.in
                         </p>
                     </CardContent>
                 </Card>

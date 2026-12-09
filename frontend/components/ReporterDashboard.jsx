@@ -1802,7 +1802,7 @@ const ReporterDashboard = ({ user, onLogout }) => {
                       <p className="text-xs text-red-700 mt-0.5">Contact the central newsdesk for urgent breaking updates.</p>
                     </div>
                     <Button
-                      onClick={() => alert("Editorial Desk Hotline: 7028033763\nEmail: editorial@starnews.in")}
+                      onClick={() => alert("Editorial Desk Email: editorial@starnews.in")}
                       className="bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold h-9 cursor-pointer"
                     >
                       Contact Newsdesk

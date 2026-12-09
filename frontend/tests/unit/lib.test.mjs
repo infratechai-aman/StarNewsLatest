@@ -447,6 +447,8 @@ test('articleMedia resolves thumbnail fallbacks, inline editor images, YouTube a
 
 test('hydrateInlineMediaLinks converts standalone YT/FB/image URLs and blocks into players and images', () => {
   assert.equal(isDirectImageUrl('https://cdn.example.com/photo.jpg?w=800'), true)
+  assert.equal(isDirectImageUrl('https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=600&auto=format'), true)
+  assert.equal(isDirectImageUrl('https://firebasestorage.googleapis.com/v0/b/demo/o/img?alt=media&token=1'), true)
   assert.equal(isDirectImageUrl('/api/file/abc123'), true)
   assert.equal(isDirectImageUrl('javascript:alert(1)'), false)
   assert.equal(extractStandaloneYoutubeId('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), 'dQw4w9WgXcQ')

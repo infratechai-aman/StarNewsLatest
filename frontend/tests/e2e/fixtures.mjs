@@ -17,6 +17,15 @@ export const ARTICLES = [
     content: { en: '<p>Metro update.</p><p>More details.</p>' }, mainImage: img('photo-1519494026892-80bbd2d6fd0d'),
     approvalStatus: 'approved', active: true, createdAt: now, publishedAt: now,
   },
+  {
+    id: 'a3', title: { hi: 'पुणे वीडियो व फोटो टेस्ट लेख', en: 'Pune video and inline photo article' }, category: 'Crime', categoryId: 'Crime',
+    content: {
+      hi: '<p>इस खबर की पहली लाइन सामान्य अक्षर से शुरू होनी चाहिए।</p><p>https://youtu.be/dQw4w9WgXcQ</p><p>https://www.facebook.com/reel/123456789/</p><p>https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=600.jpg</p>',
+      en: '<p>Opening line must not turn into a giant red drop cap.</p><p>https://youtu.be/dQw4w9WgXcQ</p><p>https://www.facebook.com/reel/123456789/</p><p>https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=600.jpg</p>',
+    },
+    mainImage: img('photo-1504674900247-0877df9cc836'),
+    galleryImages: [], approvalStatus: 'approved', active: true, createdAt: now, publishedAt: now, authorName: 'QA',
+  },
 ]
 
 export const BUSINESSES = [
@@ -79,7 +88,7 @@ export const test = base.extend({
       await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
     })
     // keep third-party embeds out of the run (speed + determinism)
-    await page.route(/youtube(-nocookie)?\.com\/embed|ytimg\.com/, r => r.fulfill({ status: 200, body: '' }))
+    await page.route(/youtube(-nocookie)?\.com\/embed|ytimg\.com|facebook\.com\/plugins/, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<html><body></body></html>' }))
     page.pageErrors = errors
     await use(page)
   },

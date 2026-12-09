@@ -228,7 +228,7 @@ const TermsConditionsPage = () => {
                             {c.contactDesc}
                         </p>
                         <p className="text-red-600 font-medium mt-2">
-                            legal@starnews.in | +91 70208 73300
+                            legal@starnews.in
                         </p>
                     </CardContent>
                 </Card>

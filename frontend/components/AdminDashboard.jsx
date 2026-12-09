@@ -5185,7 +5185,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                       <div className="space-y-5">
                         <div>
                           <Label className="text-lg font-bold text-gray-800">Sidebar Ad Images</Label>
-                          <p className="text-sm text-gray-500 mt-1">Each image opens its own destination URL when clicked. Images must be A4 portrait (3:4) or Square (1:1).</p>
+                          <p className="text-sm text-gray-500 mt-1">Each image opens its own destination URL when clicked. Recommended A4 portrait (210:297, e.g. 1050 × 1485 px) or Square (1:1, 1080 × 1080 px).</p>
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -5219,21 +5219,21 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                                     )}
                                   </div>
 
-                                  {/* Rectangle Image Preview - Smaller */}
-                                  <div className="h-32 w-full bg-white rounded-xl overflow-hidden border border-gray-100 relative group">
+                                  {/* Fitted Sidebar Image Preview */}
+                                  <div className="h-44 w-full bg-gray-950/90 rounded-xl overflow-hidden border border-gray-200 relative group">
                                     {hasImage ? (
                                       <>
                                         <img
-                                          src={item.imageUrl}
+                                          src={getProxiedImageUrl(item.imageUrl)}
                                           alt={`Ad ${index + 1}`}
-                                          className="w-full h-full object-cover"
+                                          className="w-full h-full object-contain mx-auto"
                                         />
                                         <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                                           <Button variant="secondary" size="sm" className="rounded-lg" onClick={() => window.open(item.imageUrl, '_blank')}>View Full</Button>
                                         </div>
                                       </>
                                     ) : (
-                                      <div className="w-full h-full flex flex-col items-center justify-center text-gray-400">
+                                      <div className="w-full h-full bg-white flex flex-col items-center justify-center text-gray-400">
                                         <div className="w-10 h-10 bg-gray-50 rounded-full flex items-center justify-center mb-2">
                                           <Image className="h-5 w-5 text-gray-400" />
                                         </div>
@@ -5244,7 +5244,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
 
                                   {/* Image URL Input */}
                                   <div className="space-y-1.5">
-                                    <Label className="text-sm font-semibold text-gray-700">Image URL <span className="text-xs font-normal text-gray-500 ml-1">1080 × 1080 px (square) · home right side + phone card</span></Label>
+                                    <Label className="text-sm font-semibold text-gray-700">Image URL <span className="text-xs font-normal text-gray-500 ml-1">1050 × 1485 px (A4 portrait) or 1080 × 1080 px · home right side + phone card</span></Label>
                                     <div className="flex gap-2">
                                       <Input
                                         placeholder="Paste image URL..."
@@ -5356,7 +5356,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                           <span className="w-2 h-6 bg-pink-500 rounded-full inline-block"></span>
                           Article Ad Banner
                         </h4>
-                        <p className="text-sm text-gray-500 font-medium mt-1 ml-4">Pink/purple banner (Must be A4 portrait or Square format)</p>
+                        <p className="text-sm text-gray-500 font-medium mt-1 ml-4">Wide horizontal banner shown below article text (recommended 1200 × 300 px, 4:1)</p>
                       </div>
                       <Switch
                         checked={contentSettings.articleAd?.banner?.enabled ?? true}
@@ -5420,7 +5420,26 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                               <Upload className="h-4 w-4 mr-2" /> Upload
                             </div>
                           </label>
+                          {contentSettings.articleAd?.banner?.imageUrl && (
+                            <Button
+                              variant="destructive"
+                              size="icon"
+                              className="rounded-xl h-10 w-10"
+                              onClick={() => setContentSettings({
+                                ...contentSettings,
+                                articleAd: { ...contentSettings.articleAd, banner: { ...contentSettings.articleAd?.banner, imageUrl: '' } }
+                              })}
+                              title="Clear Image"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          )}
                         </div>
+                        {contentSettings.articleAd?.banner?.imageUrl && (
+                          <div className="mt-2 rounded-lg overflow-hidden border border-gray-200 bg-gray-950/90">
+                            <img src={getProxiedImageUrl(contentSettings.articleAd.banner.imageUrl)} alt="Article banner preview" className="w-full max-h-24 object-contain mx-auto" />
+                          </div>
+                        )}
                       </div>
                       <div className="space-y-2">
                         <Label className="text-gray-700 font-semibold">Click/Destination URL</Label>
@@ -5452,7 +5471,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                           <span className="w-2 h-6 bg-orange-500 rounded-full inline-block"></span>
                           Article Sticky Ad
                         </h4>
-                        <p className="text-sm text-gray-500 font-medium mt-1 ml-4">Bottom sticky "Premium Ad Space" banner (Must be A4 portrait or Square format)</p>
+                        <p className="text-sm text-gray-500 font-medium mt-1 ml-4">Sticky right-rail ad beside article content (recommended 600 × 750 px 4:5 or 600 × 600 px 1:1)</p>
                       </div>
                       <Switch
                         checked={contentSettings.articleAd?.sticky?.enabled ?? true}
@@ -5473,7 +5492,7 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                     </div>
                     <div className="grid gap-6 md:grid-cols-2">
                       <div className="space-y-2">
-                        <Label className="text-gray-700 font-semibold">Image URL <span className="text-xs font-normal text-gray-500 ml-1">600 × 750 px (4:5) · article right side, stays in view</span></Label>
+                        <Label className="text-gray-700 font-semibold">Image URL <span className="text-xs font-normal text-gray-500 ml-1">600 × 750 px (4:5) or 600 × 600 px · article right side, stays in view</span></Label>
                         <div className="flex gap-2">
                           <Input
                             placeholder="https://example.com/sticky-ad.jpg"
@@ -5516,7 +5535,26 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                               <span><Upload className="h-4 w-4 mr-1" /> Upload</span>
                             </Button>
                           </label>
+                          {contentSettings.articleAd?.sticky?.imageUrl && (
+                            <Button
+                              variant="destructive"
+                              size="icon"
+                              className="rounded-xl h-9 w-9"
+                              onClick={() => setContentSettings({
+                                ...contentSettings,
+                                articleAd: { ...contentSettings.articleAd, sticky: { ...contentSettings.articleAd?.sticky, imageUrl: '' } }
+                              })}
+                              title="Clear Image"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          )}
                         </div>
+                        {contentSettings.articleAd?.sticky?.imageUrl && (
+                          <div className="mt-2 rounded-lg overflow-hidden border border-gray-200 bg-gray-950/90">
+                            <img src={getProxiedImageUrl(contentSettings.articleAd.sticky.imageUrl)} alt="Article sticky preview" className="w-full max-h-32 object-contain mx-auto" />
+                          </div>
+                        )}
                       </div>
                       <div className="space-y-2">
                         <Label>Click/Destination URL</Label>

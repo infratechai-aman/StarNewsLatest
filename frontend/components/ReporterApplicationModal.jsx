@@ -220,12 +220,10 @@ export default function ReporterApplicationModal({ isOpen, onClose }) {
                   </a>
                 ) : (
                   <a
-                    href="https://wa.me/917020873300?text=Hi%20StarNews%20Team%2C%20I%20just%20submitted%20my%20Reporter%20Application%20and%20want%20to%20complete%20verification."
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+                    href="mailto:contact@starnews.in?subject=Reporter%20Verification"
+                    className="w-full py-3 px-4 bg-red-600 hover:bg-red-500 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
                   >
-                    <span>Complete Verification on WhatsApp</span>
+                    <span>Email Editorial Desk (contact@starnews.in)</span>
                     <ExternalLink className="w-4 h-4" />
                   </a>
                 )}
