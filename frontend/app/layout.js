@@ -2,6 +2,9 @@ import './globals.css'
 import { Noto_Sans_Devanagari, Plus_Jakarta_Sans } from 'next/font/google'
 import { Toaster } from '@/components/ui/toaster'
 import InteractionGuard from '@/components/InteractionGuard'
+import AdSenseHead from '@/components/AdSenseHead'
+import { getServerAdSenseSettings } from '@/lib/adsenseServer'
+import { normalizeAdSenseClientId } from '@/lib/adsense'
 
 const notoDevanagari = Noto_Sans_Devanagari({
   subsets: ['devanagari', 'latin'],
@@ -36,7 +39,12 @@ export const viewport = {
   maximumScale: 5,
 }
 
-export default function RootLayout({ children }) {
+export default async function RootLayout({ children }) {
+  const adsenseSettings = await getServerAdSenseSettings().catch(() => null)
+  const adsenseClientId = normalizeAdSenseClientId(adsenseSettings?.clientId || '')
+  const showAdSenseMeta = Boolean(adsenseClientId && (adsenseSettings?.verifyMetaEnabled !== false || adsenseSettings?.enabled))
+  const loadAdSenseScript = Boolean(adsenseClientId && adsenseSettings?.enabled)
+
   return (
     <html lang="hi" className={`${notoDevanagari.variable} ${jakartaSans.variable} overflow-x-hidden supports-[overflow:clip]:overflow-x-clip max-w-full`} suppressHydrationWarning>
       <head>
@@ -46,8 +54,20 @@ export default function RootLayout({ children }) {
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://firestore.googleapis.com" />
         <link rel="dns-prefetch" href="https://firebasestorage.googleapis.com" />
+        {showAdSenseMeta && (
+          <meta name="google-adsense-account" content={adsenseClientId} />
+        )}
+        {loadAdSenseScript && (
+          <script
+            id="starnews-adsense-script"
+            async
+            src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${adsenseClientId}`}
+            crossOrigin="anonymous"
+          />
+        )}
       </head>
       <body className="font-sans antialiased overflow-x-hidden supports-[overflow:clip]:overflow-x-clip max-w-full min-h-screen" suppressHydrationWarning>
+        <AdSenseHead initialSettings={adsenseSettings} />
         <InteractionGuard />
         {children}
         <Toaster />

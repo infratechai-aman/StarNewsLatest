@@ -9,6 +9,7 @@ import Image from 'next/image'
 import { Search, MapPin, Phone, Globe, Star, Building2, Filter, Store, ChevronRight, Zap, LayoutGrid, Utensils, HeartPulse, GraduationCap, Home, Car, Laptop, Scissors, Plane, Scale, Hammer, MoreHorizontal, ShieldCheck, MessageCircle, Navigation, ExternalLink, CheckCircle2 } from 'lucide-react'
 import { businesses } from '@/lib/api'
 import { useLanguage } from '@/contexts/LanguageContext'
+import AdSenseUnit from './AdSenseUnit'
 
 const BUSINESS_CATEGORIES = [
   'All Categories',
@@ -580,6 +581,9 @@ const BusinessesPage = ({ setSelectedBusiness, setCurrentView }) => {
                 </button>
               </div>
             </div>
+
+            {/* Google AdSense Directory Slot */}
+            <AdSenseUnit slotKey="directoryFeed" label={t('advertisement') || 'Advertisement'} />
 
             {/* Businesses Near You */}
             <div className="border border-gray-200 rounded-xl p-4">

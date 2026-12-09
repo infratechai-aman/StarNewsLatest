@@ -15,6 +15,7 @@ import Image from 'next/image'
 import { classifieds as classifiedsApi, getFreshToken } from '@/lib/api'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { compressImageFile } from '@/lib/imageCompress'
+import AdSenseUnit from './AdSenseUnit'
 
 // Fixed conversion rate (1 USD = 83 INR)
 const USD_TO_INR_RATE = 83
@@ -591,6 +592,7 @@ const ClassifiedsPage = ({ user, toast, setSelectedClassified, setCurrentView })
 
           {/* RIGHT SIDEBAR */}
           <div className="space-y-6">
+            <AdSenseUnit slotKey="directoryFeed" />
             {/* Why Post on StarNews */}
             <div className="bg-red-50/30 border border-red-100 rounded-2xl p-5 relative overflow-hidden">
               <h3 className="font-black text-base text-gray-900 mb-4">{t('whyPostOnStarNews') || 'Why Post on StarNews?'}</h3>

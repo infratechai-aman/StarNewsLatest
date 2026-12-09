@@ -1,6 +1,7 @@
 // Content Store - localStorage-based admin content settings
 // Allows admin to control what appears on frontend without backend changes
 import { getFreshToken } from '@/lib/api'
+import { getDefaultAdSenseSettings, sanitizeAdSenseSettings } from '@/lib/adsense'
 
 const STORAGE_KEY = 'starnews_content_settings'
 
@@ -67,6 +68,9 @@ const defaultSettings = {
         rejectedIds: [], // IDs of rejected news
         trendingIds: []  // IDs marked as trending
     },
+
+    // Google AdSense settings
+    adsense: getDefaultAdSenseSettings(process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID || ''),
 
     // Last updated timestamp
     lastUpdated: null
@@ -389,6 +393,61 @@ export const saveBusinessAdSettingsRemote = async (adSettings) => {
     const localOk = saveBusinessAdSettings(adSettings)
     const remoteOk = await postAdSlot('business', getContentSettings().businessAd || adSettings)
     return { localOk, remoteOk }
+}
+
+// Google AdSense settings (persisted in site_settings/adsense + localStorage cache)
+export const getAdSenseSettings = () => {
+    const envClient = typeof process !== 'undefined' ? (process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID || '') : ''
+    const settings = getContentSettings()
+    return sanitizeAdSenseSettings(settings.adsense, envClient)
+}
+
+export const saveAdSenseSettings = (adsenseSettings) => {
+    const envClient = typeof process !== 'undefined' ? (process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID || '') : ''
+    const sanitized = sanitizeAdSenseSettings(adsenseSettings, envClient)
+    const settings = getContentSettings()
+    settings.adsense = sanitized
+    const res = saveContentSettings(settings)
+    if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('adSettingsChanged'))
+    }
+    return res
+}
+
+export const fetchAdSenseSettings = async () => {
+    const envClient = typeof process !== 'undefined' ? (process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID || '') : ''
+    try {
+        const res = await fetch(`/api/ads/adsense?_t=${Date.now()}`, { cache: 'no-store' })
+        const data = await res.json()
+        if (data && data.settings) {
+            const sanitized = sanitizeAdSenseSettings(data.settings, envClient)
+            const settings = getContentSettings()
+            settings.adsense = sanitized
+            saveContentSettings(settings)
+            return sanitized
+        }
+    } catch { /* offline: fall back to cached copy */ }
+    return getAdSenseSettings()
+}
+
+export const saveAdSenseSettingsRemote = async (adsenseSettings) => {
+    const localOk = saveAdSenseSettings(adsenseSettings)
+    try {
+        const fresh = typeof window !== 'undefined' ? await getFreshToken().catch(() => null) : null
+        const token = fresh || (typeof window !== 'undefined' ? localStorage.getItem('token') : '')
+        const res = await fetch('/api/ads/adsense', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+            body: JSON.stringify({ settings: getAdSenseSettings() }),
+        })
+        if (res.ok) {
+            const data = await res.json().catch(() => null)
+            if (data?.settings) saveAdSenseSettings(data.settings)
+        }
+        return { localOk, remoteOk: res.ok }
+    } catch {
+        return { localOk, remoteOk: false }
+    }
 }
 
 // One-time migration: ads that were saved only in this admin browser get copied to

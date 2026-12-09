@@ -28,6 +28,8 @@ import WeatherWidget from './WeatherWidget'
 import ReporterApplicationModal from './ReporterApplicationModal'
 import LazyYouTube from './LazyYouTube'
 import FittedNewsImage from './FittedNewsImage'
+import AdSenseUnit, { useAdSenseSettings } from './AdSenseUnit'
+import { isAdSenseSlotActive } from '@/lib/adsense'
 
 // WhatsApp Icon Component
 const WhatsAppIcon = ({ className }) => (
@@ -449,6 +451,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
   const [newsKey, setNewsKey] = useState(0)
 
   // Admin content settings
+  const adsenseSettings = useAdSenseSettings()
   const [premiumAdSettings, setPremiumAdSettings] = useState({ enabled: true, imageUrl: '', linkUrl: '', title: '' })
   const [trimmedBannerMap, setTrimmedBannerMap] = useState({})
   const [sidebarAdSettings, setSidebarAdSettings] = useState({ enabled: true, items: [] })
@@ -797,8 +800,12 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
   return (
     <div className="space-y-0 md:space-y-4" key={newsKey}>
 
-      {/* PREMIUM AD BANNER - ABSOLUTE TOP */}
-      {premiumAdSettings?.enabled && (
+      {/* PREMIUM AD BANNER - ABSOLUTE TOP (Google AdSense or custom banner fallback) */}
+      {isAdSenseSlotActive(adsenseSettings, 'homeTop') ? (
+        <div className="mt-3 md:mt-4 mb-4 w-full md:mx-auto md:max-w-7xl px-3 md:px-0">
+          <AdSenseUnit slotKey="homeTop" label={t('advertisement') || 'Advertisement'} />
+        </div>
+      ) : premiumAdSettings?.enabled && (
         <div className={`z-40 relative bg-gradient-to-r from-gray-900 via-red-900 to-gray-900 shadow-xl premium-ad-banner mt-3 md:mt-4 md:mb-4 mb-4 w-full overflow-hidden rounded-none md:rounded-2xl md:mx-auto md:max-w-7xl flex flex-col justify-center ${premiumAdSettings.imageUrl || premiumAdSettings.desktopImageUrl ? '' : 'h-[100px] sm:h-[130px] md:h-40'}`}>
           {(premiumAdSettings.imageUrl || premiumAdSettings.desktopImageUrl) ? (() => {
             // If only a custom Desktop banner was uploaded (leaving the old default mobile placeholder),
@@ -956,9 +963,11 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
           </div>
         </div>
 
-        {/* Mobile Ads Block 1 - A4 Portrait Rotating Sidebar Ads */}
+        {/* Mobile Ads Block 1 - Google AdSense or A4 Portrait Rotating Sidebar Ads */}
         <div className="px-4 flex justify-center">
-          {sidebarAdSettings?.enabled && sidebarAdSettings.items?.length > 0 ? (() => {
+          {isAdSenseSlotActive(adsenseSettings, 'homeSidebar') ? (
+            <AdSenseUnit slotKey="homeSidebar" className="max-w-[380px]" label={t('advertisement') || 'Advertisement'} />
+          ) : sidebarAdSettings?.enabled && sidebarAdSettings.items?.length > 0 ? (() => {
             const mItems = sidebarAdSettings.items
             const mIdx = currentAdIndex % mItems.length
             const mAd = mItems[mIdx]
@@ -1132,10 +1141,12 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
             ))}
           </div>
 
-          {/* RIGHT SIDEBAR: A4 Portrait Rotating Ad + Compact Weather */}
+          {/* RIGHT SIDEBAR: Google AdSense or A4 Portrait Rotating Ad + Compact Weather */}
           <div className="col-span-3 flex flex-col gap-3 h-full min-h-0">
-            {/* A4 Rotating Sidebar Ad (210:297 ratio on desktop) */}
-            {sidebarAdSettings?.enabled && sidebarAdSettings?.items?.length > 0 && (() => {
+            {isAdSenseSlotActive(adsenseSettings, 'homeSidebar') ? (
+              <AdSenseUnit slotKey="homeSidebar" label="Ad" className="shrink-0" />
+            ) : (
+              sidebarAdSettings?.enabled && sidebarAdSettings?.items?.length > 0 && (() => {
               const items = sidebarAdSettings.items
               const activeIdx = currentAdIndex % items.length
               const activeAd = items[activeIdx]
@@ -1185,7 +1196,8 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
                   )}
                 </div>
               )
-            })()}
+            })()
+            )}
 
             {/* Weather widget fills remaining sidebar height cleanly */}
             <WeatherWidget compact className="rounded-xl shadow-lg p-3.5 mb-0 w-full flex-1 min-h-0" />
@@ -1276,8 +1288,12 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
         </section>
       )}
 
-      {/* Mobile Ad Block */}
-      {businessAdSettings?.enabled && (
+      {/* Mobile Ad Block (AdSense In-Feed or Business Ad fallback) */}
+      {isAdSenseSlotActive(adsenseSettings, 'homeMidFeed') ? (
+        <div className="lg:hidden px-4 mb-6">
+          <AdSenseUnit slotKey="homeMidFeed" label={t('advertisement') || 'Advertisement'} />
+        </div>
+      ) : businessAdSettings?.enabled && (
         <div className="lg:hidden px-4 mb-6">
           <BusinessAdWidget settings={businessAdSettings} t={t} />
         </div>
@@ -1562,8 +1578,12 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
 
       {/* Crime showcase above already covers mobile & desktop Crime news without duplicating here */}
 
-      {/* DESKTOP: business ad (1200×628 banner when image is set, or CTA card fallback) */}
-      {businessAdSettings?.enabled && (
+      {/* DESKTOP: AdSense mid-feed or business ad (1200x628 banner / CTA card fallback) */}
+      {isAdSenseSlotActive(adsenseSettings, 'homeMidFeed') ? (
+        <section className="hidden lg:block w-full max-w-[1340px] mx-auto px-6 my-8">
+          <AdSenseUnit slotKey="homeMidFeed" label={t('advertisement') || 'Advertisement'} />
+        </section>
+      ) : businessAdSettings?.enabled && (
         <section className="hidden lg:block w-full max-w-[1340px] mx-auto px-6 my-10">
           {businessAdSettings.imageUrl ? (
             <a href={businessAdSettings.linkUrl || '#'} target="_blank" rel="noopener noreferrer" className="relative block w-fit max-w-full mx-auto rounded-2xl overflow-hidden shadow-sm">

@@ -13,6 +13,7 @@ import { useLanguage } from '@/contexts/LanguageContext'
 import { getLocalizedText, getTranslatedCategory } from '@/lib/newsData'
 import { proxyImageUrl } from '@/lib/imageProxy'
 import FittedNewsImage from './FittedNewsImage'
+import AdSenseUnit from './AdSenseUnit'
 
 const ARTICLES_PER_PAGE = 30
 
@@ -230,6 +231,9 @@ const NewsPage = ({ setSelectedArticle, setCurrentView, newsPageState, setNewsPa
           )}
         </div>
       </div>
+
+      {/* Category/Feed Google AdSense Slot */}
+      <AdSenseUnit slotKey="directoryFeed" className="mb-6" label={t('advertisement') || 'Advertisement'} />
 
       {/* SEARCH QUERY BANNER */}
       {searchQuery && (

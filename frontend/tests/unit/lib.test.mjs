@@ -34,6 +34,16 @@ import {
   extractStandaloneYoutubeId,
   hydrateInlineMediaLinks,
 } from '../../lib/articleMedia.js'
+import {
+  normalizeAdSenseClientId,
+  extractAdSensePublisherNumber,
+  normalizeAdSenseSlotId,
+  sanitizeAdSenseSettings,
+  buildAdsTxtContent,
+  isAdSenseActive,
+  isAdSenseSlotActive,
+  isAdSenseDisallowedPath,
+} from '../../lib/adsense.js'
 
 // ---------- YouTube ----------
 test('extractYouTubeId handles all common URL shapes', () => {
@@ -456,4 +466,48 @@ test('hydrateInlineMediaLinks converts standalone YT/FB/image URLs and blocks in
   assert.ok(out.includes('<div class="fb-embed-player fb-embed-reel"><iframe src="https://www.facebook.com/plugins/video.php'))
   assert.ok(out.includes('<figure class="article-img"><img src="/proxy?u=https://cdn.example.com/news.webp" alt=""></figure>'))
   assert.ok(out.includes('<figure class="article-img"><img src="/api/file/photo77" alt=""></figure>'))
+})
+
+// ---------- Google AdSense ----------
+test('adsense helpers normalize IDs, sanitize slots, generate ads.txt, and enforce path guards', () => {
+  assert.equal(normalizeAdSenseClientId('ca-pub-1234567890123456'), 'ca-pub-1234567890123456')
+  assert.equal(normalizeAdSenseClientId('pub-1234567890123456'), 'ca-pub-1234567890123456')
+  assert.equal(normalizeAdSenseClientId('1234567890123456'), 'ca-pub-1234567890123456')
+  assert.equal(normalizeAdSenseClientId('bad-id'), '')
+  assert.equal(extractAdSensePublisherNumber('ca-pub-1234567890123456'), 'pub-1234567890123456')
+
+  assert.equal(normalizeAdSenseSlotId('9876543210'), '9876543210')
+  assert.equal(normalizeAdSenseSlotId('123'), '')
+
+  const unconfigured = sanitizeAdSenseSettings(null)
+  assert.equal(isAdSenseActive(unconfigured), false)
+  assert.ok(buildAdsTxtContent(unconfigured).includes('Set your Google AdSense Publisher ID'))
+
+  const valid = sanitizeAdSenseSettings({
+    enabled: true,
+    clientId: 'pub-1234567890123456',
+    testMode: true,
+    adsTxtCustom: 'example.com, 999, RESELLER, abc\n<script>bad</script>',
+    slots: {
+      articleInArticle: { enabled: true, slotId: '1234567890', format: 'fluid', layout: 'in-article' },
+      homeTop: { enabled: true, slotId: 'bad', format: 'invalid-format' },
+    },
+  })
+
+  assert.equal(valid.clientId, 'ca-pub-1234567890123456')
+  assert.equal(valid.testMode, true)
+  assert.equal(isAdSenseActive(valid), true)
+  assert.equal(isAdSenseSlotActive(valid, 'articleInArticle'), true)
+  assert.equal(isAdSenseSlotActive(valid, 'homeTop'), false)
+  assert.equal(valid.slots.homeTop.format, 'horizontal')
+
+  const adsTxt = buildAdsTxtContent(valid)
+  assert.ok(adsTxt.includes('google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0'))
+  assert.ok(adsTxt.includes('example.com, 999, RESELLER, abc'))
+  assert.ok(!adsTxt.includes('<script>'))
+
+  assert.equal(isAdSenseDisallowedPath('/admin'), true)
+  assert.equal(isAdSenseDisallowedPath('/reporter'), true)
+  assert.equal(isAdSenseDisallowedPath('/login'), true)
+  assert.equal(isAdSenseDisallowedPath('/news/abc123'), false)
 })

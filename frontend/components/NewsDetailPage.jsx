@@ -16,6 +16,8 @@ import { proxyImageUrl } from '@/lib/imageProxy'
 import { extractYouTubeId } from '@/lib/youtube'
 import { getFacebookEmbedUrl } from '@/lib/facebook'
 import { hydrateInlineMediaLinks } from '@/lib/articleMedia'
+import { isAdSenseSlotActive } from '@/lib/adsense'
+import AdSenseUnit, { useAdSenseSettings } from './AdSenseUnit'
 import { translateToTarget } from '@/lib/translation'
 import ReadingProgress from './ReadingProgress'
 
@@ -100,6 +102,7 @@ const authorDisplayName = (a) => {
 
 const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
   const { language, t } = useLanguage()
+  const adsenseSettings = useAdSenseSettings()
   const [fontSizeLevel, setFontSizeLevel] = useState('base') // 'sm' | 'base' | 'lg'
 
   // Article page ad settings state
@@ -519,6 +522,13 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
             </div>
           </div>
 
+          {/* Article Top AdSense Banner */}
+          <AdSenseUnit
+            slotKey="articleTop"
+            className="mb-2"
+            label={language === 'mr' ? 'जाहिरात' : language === 'hi' ? 'विज्ञापन' : 'Advertisement'}
+          />
+
           {/* Visual Content: Video or Image */}
           {(() => {
             if (hasTopVideo) {
@@ -615,6 +625,36 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
               )
 
               if (galleryImgs.length === 0) {
+                const bodyParts = content ? content.split(/(<\/p>)/i) : ['']
+                const bodyParagraphs = []
+                for (let i = 0; i < bodyParts.length; i += 2) {
+                  const chunk = bodyParts[i] + (bodyParts[i + 1] || '')
+                  if (chunk.trim()) bodyParagraphs.push(chunk)
+                }
+                if (isAdSenseSlotActive(adsenseSettings, 'articleInArticle') && bodyParagraphs.length >= 2) {
+                  const splitAt = Math.min(2, Math.floor(bodyParagraphs.length / 2) || 1)
+                  const headHtml = bodyParagraphs.slice(0, splitAt).join('')
+                  const tailHtml = bodyParagraphs.slice(splitAt).join('')
+                  return (
+                    <>
+                      <div
+                        className="space-y-3 article-prose-content break-words [overflow-wrap:anywhere] w-full min-w-0"
+                        dangerouslySetInnerHTML={{ __html: sanitizeHtml(headHtml) }}
+                      />
+                      <AdSenseUnit
+                        slotKey="articleInArticle"
+                        className="my-5"
+                        label={language === 'mr' ? 'जाहिरात' : language === 'hi' ? 'विज्ञापन' : 'Advertisement'}
+                      />
+                      {tailHtml && (
+                        <div
+                          className="space-y-3 article-prose-content break-words [overflow-wrap:anywhere] w-full min-w-0"
+                          dangerouslySetInnerHTML={{ __html: sanitizeHtml(tailHtml) }}
+                        />
+                      )}
+                    </>
+                  )
+                }
                 return (
                   <div
                     className="space-y-3 article-prose-content break-words [overflow-wrap:anywhere] w-full min-w-0"
@@ -669,6 +709,11 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
                       </div>
                     ))}
                   </div>
+                  <AdSenseUnit
+                    slotKey="articleInArticle"
+                    className="my-5"
+                    label={language === 'mr' ? 'जाहिरात' : language === 'hi' ? 'विज्ञापन' : 'Advertisement'}
+                  />
                   {secondPart && (
                     <div
                       className="space-y-3 article-prose-content break-words [overflow-wrap:anywhere] w-full min-w-0"
@@ -680,15 +725,23 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
             })()}
           </div>
 
-          {/* Banner ad after the article text (all screens) */}
-          {articleAdSettings?.banner?.enabled && articleAdSettings.banner.imageUrl && (
-            <a href={articleAdSettings.banner.linkUrl || '#'} target="_blank" rel="noopener noreferrer" className="relative block w-full rounded-2xl overflow-hidden bg-[#0f111a] shadow-sm">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={proxyImageUrl(articleAdSettings.banner.imageUrl)} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-50" />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={proxyImageUrl(articleAdSettings.banner.imageUrl)} alt={articleAdSettings.banner.title || 'Advertisement'} className="relative block w-full h-auto max-h-[420px] object-contain mx-auto" />
-              <span className="absolute top-2 right-2 bg-black/60 text-white text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded">Ad</span>
-            </a>
+          {/* Banner ad after the article text (AdSense slot or custom banner fallback) */}
+          {isAdSenseSlotActive(adsenseSettings, 'articleBottom') ? (
+            <AdSenseUnit
+              slotKey="articleBottom"
+              className="my-4"
+              label={language === 'mr' ? 'जाहिरात' : language === 'hi' ? 'विज्ञापन' : 'Advertisement'}
+            />
+          ) : (
+            articleAdSettings?.banner?.enabled && articleAdSettings.banner.imageUrl && (
+              <a href={articleAdSettings.banner.linkUrl || '#'} target="_blank" rel="noopener noreferrer" className="relative block w-full rounded-2xl overflow-hidden bg-[#0f111a] shadow-sm">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={proxyImageUrl(articleAdSettings.banner.imageUrl)} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-50" />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={proxyImageUrl(articleAdSettings.banner.imageUrl)} alt={articleAdSettings.banner.title || 'Advertisement'} className="relative block w-full h-auto max-h-[420px] object-contain mx-auto" />
+                <span className="absolute top-2 right-2 bg-black/60 text-white text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded">Ad</span>
+              </a>
+            )
           )}
 
           {/* Tags intentionally hidden on public article pages */}
@@ -754,6 +807,13 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
               <ArrowLeft className="w-5 h-5 text-red-500 rotate-180 group-hover:translate-x-1 transition-transform shrink-0" />
             </button>
           </div>
+
+          {/* Multiplex / Related AdSense Grid */}
+          <AdSenseUnit
+            slotKey="multiplexMatched"
+            className="mt-6"
+            label={language === 'mr' ? 'प्रायोजित शिफारसी' : language === 'hi' ? 'प्रायोजित सुझाव' : 'Sponsored'}
+          />
         </article>
 
         {/* Right Sidebar */}
@@ -835,14 +895,21 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
           {/* Sticky block: stays in view while the reader scrolls the article,
               so the right side never looks empty (sidebar ad + newsletter). */}
           <div className="lg:sticky lg:top-24 space-y-6">
-            {articleAdSettings?.sticky?.enabled && articleAdSettings.sticky.imageUrl && (
-              <a href={articleAdSettings.sticky.linkUrl || '#'} target="_blank" rel="noopener noreferrer" className="relative block rounded-2xl overflow-hidden bg-[#0f111a] shadow-md">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={proxyImageUrl(articleAdSettings.sticky.imageUrl)} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-50" />
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={proxyImageUrl(articleAdSettings.sticky.imageUrl)} alt={articleAdSettings.sticky.title || 'Advertisement'} className="relative block w-full h-auto max-h-[50vh] object-contain mx-auto" />
-                <span className="absolute top-2 right-2 bg-black/60 text-white text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded">Ad</span>
-              </a>
+            {isAdSenseSlotActive(adsenseSettings, 'articleSidebarSticky') ? (
+              <AdSenseUnit
+                slotKey="articleSidebarSticky"
+                label={language === 'mr' ? 'जाहिरात' : language === 'hi' ? 'विज्ञापन' : 'Advertisement'}
+              />
+            ) : (
+              articleAdSettings?.sticky?.enabled && articleAdSettings.sticky.imageUrl && (
+                <a href={articleAdSettings.sticky.linkUrl || '#'} target="_blank" rel="noopener noreferrer" className="relative block rounded-2xl overflow-hidden bg-[#0f111a] shadow-md">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={proxyImageUrl(articleAdSettings.sticky.imageUrl)} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-50" />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={proxyImageUrl(articleAdSettings.sticky.imageUrl)} alt={articleAdSettings.sticky.title || 'Advertisement'} className="relative block w-full h-auto max-h-[50vh] object-contain mx-auto" />
+                  <span className="absolute top-2 right-2 bg-black/60 text-white text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded">Ad</span>
+                </a>
+              )
             )}
             {/* Newsletter / Stay Informed */}
             <div className="bg-red-600 rounded-2xl p-6 sm:p-8 relative overflow-hidden text-white shadow-xl w-full min-w-0">
