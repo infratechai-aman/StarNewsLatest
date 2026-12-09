@@ -30,6 +30,7 @@ import {
   extractInlineImageFromContent,
   extractInlineYoutubeUrl,
   extractInlineFacebookUrl,
+  hydrateInlineMediaLinks,
 } from '@/lib/articleMedia'
 
 const extractReporterText = (v, preferredLang = null) => getAuthoredText(v, preferredLang)
@@ -672,8 +673,8 @@ const ReporterDashboard = ({ user, onLogout }) => {
             <button
               onClick={() => setActiveTab('submit-news')}
               className={`shrink-0 whitespace-nowrap lg:w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer ${activeTab === 'submit-news'
-                  ? 'bg-red-600 text-white shadow-md shadow-red-600/25'
-                  : 'text-gray-700 hover:bg-gray-100/70 hover:text-gray-900'
+                ? 'bg-red-600 text-white shadow-md shadow-red-600/25'
+                : 'text-gray-700 hover:bg-gray-100/70 hover:text-gray-900'
                 }`}
             >
               <FileText className="w-4 h-4" />
@@ -683,8 +684,8 @@ const ReporterDashboard = ({ user, onLogout }) => {
             <button
               onClick={() => setActiveTab('my-news')}
               className={`shrink-0 whitespace-nowrap lg:w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${activeTab === 'my-news'
-                  ? 'bg-red-600 text-white shadow-md shadow-red-600/25 font-semibold'
-                  : 'text-gray-700 hover:bg-gray-100/70 hover:text-gray-900'
+                ? 'bg-red-600 text-white shadow-md shadow-red-600/25 font-semibold'
+                : 'text-gray-700 hover:bg-gray-100/70 hover:text-gray-900'
                 }`}
             >
               <div className="flex items-center gap-3">
@@ -702,8 +703,8 @@ const ReporterDashboard = ({ user, onLogout }) => {
             <button
               onClick={() => setActiveTab('breaking-ticker')}
               className={`shrink-0 whitespace-nowrap lg:w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${activeTab === 'breaking-ticker'
-                  ? 'bg-red-600 text-white shadow-md shadow-red-600/25 font-semibold'
-                  : 'text-gray-700 hover:bg-gray-100/70 hover:text-gray-900'
+                ? 'bg-red-600 text-white shadow-md shadow-red-600/25 font-semibold'
+                : 'text-gray-700 hover:bg-gray-100/70 hover:text-gray-900'
                 }`}
             >
               <div className="flex items-center gap-3">
@@ -718,8 +719,8 @@ const ReporterDashboard = ({ user, onLogout }) => {
             <button
               onClick={() => setActiveTab('my-papers')}
               className={`shrink-0 whitespace-nowrap lg:w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${activeTab === 'my-papers'
-                  ? 'bg-red-600 text-white shadow-md shadow-red-600/25 font-semibold'
-                  : 'text-gray-700 hover:bg-gray-100/70 hover:text-gray-900'
+                ? 'bg-red-600 text-white shadow-md shadow-red-600/25 font-semibold'
+                : 'text-gray-700 hover:bg-gray-100/70 hover:text-gray-900'
                 }`}
             >
               <div className="flex items-center gap-3">
@@ -739,8 +740,8 @@ const ReporterDashboard = ({ user, onLogout }) => {
               <button
                 onClick={() => setActiveTab('my-profile')}
                 className={`shrink-0 whitespace-nowrap lg:w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${activeTab === 'my-profile'
-                    ? 'bg-red-600 text-white shadow-md shadow-red-600/25 font-semibold'
-                    : 'text-gray-700 hover:bg-gray-100/70 hover:text-gray-900'
+                  ? 'bg-red-600 text-white shadow-md shadow-red-600/25 font-semibold'
+                  : 'text-gray-700 hover:bg-gray-100/70 hover:text-gray-900'
                   }`}
               >
                 <User className="w-4 h-4" />
@@ -750,8 +751,8 @@ const ReporterDashboard = ({ user, onLogout }) => {
               <button
                 onClick={() => setActiveTab('help-support')}
                 className={`shrink-0 whitespace-nowrap lg:w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${activeTab === 'help-support'
-                    ? 'bg-red-600 text-white shadow-md shadow-red-600/25 font-semibold'
-                    : 'text-gray-700 hover:bg-gray-100/70 hover:text-gray-900'
+                  ? 'bg-red-600 text-white shadow-md shadow-red-600/25 font-semibold'
+                  : 'text-gray-700 hover:bg-gray-100/70 hover:text-gray-900'
                   }`}
               >
                 <HelpCircle className="w-4 h-4" />
@@ -1340,8 +1341,8 @@ const ReporterDashboard = ({ user, onLogout }) => {
                                   </>
                                 )}
                                 <Badge className={`text-[10px] font-bold px-2 py-0.5 rounded-md border-none ml-auto sm:ml-0 ${isApproved ? 'bg-emerald-50 text-emerald-700' :
-                                    isRejected ? 'bg-red-50 text-red-700' :
-                                      'bg-amber-50 text-amber-700'
+                                  isRejected ? 'bg-red-50 text-red-700' :
+                                    'bg-amber-50 text-amber-700'
                                   }`}>
                                   {isPending ? 'In Review' : isApproved ? 'Published' : 'Rejected'}
                                 </Badge>
@@ -1538,8 +1539,8 @@ const ReporterDashboard = ({ user, onLogout }) => {
                             <td className="py-3 font-semibold text-gray-800 max-w-sm">{req.proposedTickerText}</td>
                             <td className="py-3">
                               <Badge className={`text-[10px] font-bold px-2 py-0.5 rounded-md border-none ${req.status === 'approved' ? 'bg-emerald-50 text-emerald-700' :
-                                  req.status === 'rejected' ? 'bg-red-50 text-red-700' :
-                                    'bg-amber-50 text-amber-700'
+                                req.status === 'rejected' ? 'bg-red-50 text-red-700' :
+                                  'bg-amber-50 text-amber-700'
                                 }`}>
                                 {req.status}
                               </Badge>
@@ -1968,10 +1969,10 @@ const ReporterDashboard = ({ user, onLogout }) => {
             <div className="flex items-center justify-between p-5 border-b border-gray-100 bg-gray-50/80">
               <div className="flex items-center gap-2.5">
                 <Badge className={`px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border-none ${selectedSubmission.approvalStatus === 'approved'
-                    ? 'bg-emerald-50 text-emerald-700'
-                    : selectedSubmission.approvalStatus === 'rejected'
-                      ? 'bg-red-50 text-red-700'
-                      : 'bg-amber-50 text-amber-700'
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : selectedSubmission.approvalStatus === 'rejected'
+                    ? 'bg-red-50 text-red-700'
+                    : 'bg-amber-50 text-amber-700'
                   }`}>
                   {selectedSubmission.approvalStatus || 'pending'}
                 </Badge>
@@ -2041,10 +2042,13 @@ const ReporterDashboard = ({ user, onLogout }) => {
               <div
                 className="article-prose-content text-sm text-gray-700 leading-relaxed"
                 dangerouslySetInnerHTML={{
-                  __html: DOMPurify.sanitize(formatArticleHtml(getArticleContent(selectedSubmission) || ''), {
-                    ALLOWED_TAGS: ['p', 'br', 'b', 'i', 'em', 'strong', 'u', 's', 'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'a', 'blockquote', 'span', 'div', 'img', 'figure', 'figcaption', 'font', 'mark'],
-                    ALLOWED_ATTR: ['href', 'target', 'rel', 'src', 'alt', 'class', 'style', 'title', 'size', 'color'],
-                  }),
+                  __html: hydrateInlineMediaLinks(
+                    DOMPurify.sanitize(formatArticleHtml(getArticleContent(selectedSubmission) || ''), {
+                      ALLOWED_TAGS: ['p', 'br', 'b', 'i', 'em', 'strong', 'u', 's', 'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'a', 'blockquote', 'span', 'div', 'img', 'figure', 'figcaption', 'font', 'mark'],
+                      ALLOWED_ATTR: ['href', 'target', 'rel', 'src', 'alt', 'class', 'style', 'title', 'size', 'color'],
+                    }),
+                    { interactiveVideo: true, proxyImage: proxyImageUrl }
+                  ),
                 }}
               />
             </div>

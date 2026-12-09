@@ -14,7 +14,8 @@ import DOMPurify from 'dompurify'
 import { formatArticleHtml, stripMarkdown, repairGluedText } from '@/lib/articleFormat'
 import { proxyImageUrl } from '@/lib/imageProxy'
 import { extractYouTubeId } from '@/lib/youtube'
-import { getFacebookEmbedUrl, normalizeFacebookVideoUrl, isFacebookReel } from '@/lib/facebook'
+import { getFacebookEmbedUrl } from '@/lib/facebook'
+import { hydrateInlineMediaLinks } from '@/lib/articleMedia'
 import { translateToTarget } from '@/lib/translation'
 import ReadingProgress from './ReadingProgress'
 
@@ -67,33 +68,8 @@ function sanitizeHtml(html) {
     // Editor caption text never shows to readers
     .replace(/<figcaption>\s*▶?\s*YouTube video\s*<\/figcaption>/gi, '')
     .replace(/<p>\s*▶?\s*YouTube video\s*<\/p>/gi, '');
-  // Editor YouTube & Facebook blocks become live players (validated IDs/URLs, iframes are ours).
-  const withVideos = clean
-    .replace(
-      /<figure[^>]*class="[^"]*\byt-embed\b[^"]*"[^>]*title="youtube:([A-Za-z0-9_-]{11})"[^>]*>[\s\S]*?<\/figure>/g,
-      (_, id) => `<div class="yt-embed-player"><iframe src="https://www.youtube-nocookie.com/embed/${id}?rel=0&playsinline=1" title="YouTube video" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>`
-    )
-    .replace(
-      /<figure[^>]*class="([^"]*\bfb-embed\b[^"]*)"[^>]*title="facebook:([^"]+)"[^>]*>[\s\S]*?<\/figure>/g,
-      (_, cls, encodedUrl) => {
-        let rawUrl = encodedUrl
-        try { rawUrl = decodeURIComponent(encodedUrl) } catch {}
-        const normalized = normalizeFacebookVideoUrl(rawUrl)
-        const embedSrc = normalized ? getFacebookEmbedUrl(normalized) : null
-        if (!embedSrc) return ''
-        const reel = /\bfb-embed-reel\b/.test(cls) || isFacebookReel(normalized)
-        const safeSrc = embedSrc.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
-        return `<div class="fb-embed-player${reel ? ' fb-embed-reel' : ''}"><iframe src="${safeSrc}" title="Facebook video" loading="lazy" scrolling="no" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>`
-      }
-    )
-  return dedupeVideos(withVideos)
-}
-
-// Same video twice in a row (split block, or pasted twice) is shown once.
-function dedupeVideos(html) {
-  return html
-    .replace(/(<div class="yt-embed-player"><iframe src="https:\/\/www\.youtube-nocookie\.com\/embed\/([A-Za-z0-9_-]{11})[^"]*"[^>]*><\/iframe><\/div>)((?:\s|<p>(?:\s|<br\s*\/?>|&nbsp;)*<\/p>|<figure[^>]*>\s*<\/figure>)*)<div class="yt-embed-player"><iframe src="https:\/\/www\.youtube-nocookie\.com\/embed\/\2[^"]*"[^>]*><\/iframe><\/div>/g, '$1$3')
-    .replace(/(<div class="fb-embed-player[^"]*"><iframe src="([^"]+)"[^>]*><\/iframe><\/div>)((?:\s|<p>(?:\s|<br\s*\/?>|&nbsp;)*<\/p>|<figure[^>]*>\s*<\/figure>)*)<div class="fb-embed-player[^"]*"><iframe src="\2"[^>]*><\/iframe><\/div>/g, '$1$3')
+  // Convert editor embeds and standalone YT/FB/image URL paragraphs into players & fitted images.
+  return hydrateInlineMediaLinks(clean, { interactiveVideo: true, proxyImage: proxyImageUrl });
 }
 
 // Share buttons: links point at /news/<id>, which serves preview tags (headline + photo).

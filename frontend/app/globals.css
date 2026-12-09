@@ -1110,14 +1110,6 @@ img.img-fade.img-loaded { opacity: 1; }
 .article-prose-content ul { list-style: disc; }
 .article-prose-content ol { list-style: decimal; }
 .article-prose-content li + li { margin-top: 0.4em; }
-.article-prose-content:not(.rte-surface) > p:first-child::first-letter {
-  float: left;
-  font-size: 3.1em;
-  line-height: 0.9;
-  font-weight: 900;
-  color: #E53935;
-  margin: 0.08em 0.12em 0 0;
-}
 
 /* ── Article editor + article page: same look (Blogger-style) ── */
 .rte-surface:empty::before { content: attr(data-placeholder); color: #9ca3af; pointer-events: none; }
@@ -1146,9 +1138,7 @@ img.img-fade.img-loaded { opacity: 1; }
 .article-prose-content font[size="4"] { font-size: 1.2em; }
 .article-prose-content font[size="5"] { font-size: 1.5em; }
 .article-prose-content font[size="6"] { font-size: 2em; }
-/* The drop cap rule above skips the editor (.rte-surface): a ::first-letter in
-   contentEditable scrambles the caret for Devanagari text. */
 
-/* Editor: video block is one solid tile with a play icon (no caption text) */
+/* Editor: video block is one solid tile with a YouTube play icon */
 .rte-surface figure.yt-embed { user-select: none; cursor: default; }
-.rte-surface figure.yt-embed::after { content: '▶'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 2.25rem; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.6); pointer-events: none; }
+.rte-surface figure.yt-embed::after { content: '▶'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 3.5rem; height: 2.5rem; border-radius: 0.65rem; background: rgba(220, 38, 38, 0.92); display: flex; align-items: center; justify-content: center; font-size: 1.35rem; color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.45); pointer-events: none; }

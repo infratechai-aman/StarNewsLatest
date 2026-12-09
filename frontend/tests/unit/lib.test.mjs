@@ -30,6 +30,9 @@ import {
   resolveArticleYoutubeUrl,
   resolveArticleFacebookUrl,
   resolveArticleThumbnail,
+  isDirectImageUrl,
+  extractStandaloneYoutubeId,
+  hydrateInlineMediaLinks,
 } from '../../lib/articleMedia.js'
 
 // ---------- YouTube ----------
@@ -430,4 +433,27 @@ test('articleMedia resolves thumbnail fallbacks, inline editor images, YouTube a
   const fbLegacy = { youtubeUrl: 'https://www.facebook.com/reel/4604507136504723' }
   assert.equal(resolveArticleFacebookUrl(fbLegacy), 'https://www.facebook.com/reel/4604507136504723')
   assert.equal(resolveArticleYoutubeUrl(fbLegacy), '')
+})
+
+test('hydrateInlineMediaLinks converts standalone YT/FB/image URLs and blocks into players and images', () => {
+  assert.equal(isDirectImageUrl('https://cdn.example.com/photo.jpg?w=800'), true)
+  assert.equal(isDirectImageUrl('/api/file/abc123'), true)
+  assert.equal(isDirectImageUrl('javascript:alert(1)'), false)
+  assert.equal(extractStandaloneYoutubeId('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), 'dQw4w9WgXcQ')
+  assert.equal(extractStandaloneYoutubeId('information'), null)
+
+  const raw =
+    '<p>Watch below</p>' +
+    '<p>https://youtu.be/dQw4w9WgXcQ</p>' +
+    '<p><a href="https://www.youtube.com/shorts/GFjuqQmfVIU">https://www.youtube.com/shorts/GFjuqQmfVIU</a></p>' +
+    '<p>https://www.facebook.com/reel/123456789/</p>' +
+    '<p>https://cdn.example.com/news.webp</p>' +
+    '<p>/api/file/photo77</p>'
+
+  const out = hydrateInlineMediaLinks(raw, { proxyImage: (u) => (u.startsWith('http') ? `/proxy?u=${u}` : u) })
+  assert.ok(out.includes('<div class="yt-embed-player"><iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ'))
+  assert.ok(out.includes('<div class="yt-embed-player"><iframe src="https://www.youtube-nocookie.com/embed/GFjuqQmfVIU'))
+  assert.ok(out.includes('<div class="fb-embed-player fb-embed-reel"><iframe src="https://www.facebook.com/plugins/video.php'))
+  assert.ok(out.includes('<figure class="article-img"><img src="/proxy?u=https://cdn.example.com/news.webp" alt=""></figure>'))
+  assert.ok(out.includes('<figure class="article-img"><img src="/api/file/photo77" alt=""></figure>'))
 })

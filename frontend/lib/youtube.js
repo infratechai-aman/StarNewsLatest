@@ -3,7 +3,7 @@ export function extractYouTubeId(url) {
   if (!url) return null
   const str = String(url).trim()
   if (/^[a-zA-Z0-9_-]{11}$/.test(str)) return str
-  const m = str.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=|live\/|shorts\/))([a-zA-Z0-9_-]{11})/)
+  const m = str.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=|live\/|shorts\/))([a-zA-Z0-9_-]{11})/)
     || str.match(/[?&]v=([a-zA-Z0-9_-]{11})/)
   return m ? m[1] : null
 }

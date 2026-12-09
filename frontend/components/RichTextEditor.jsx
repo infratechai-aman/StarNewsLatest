@@ -13,6 +13,7 @@ import {
 import { uploadImageFile } from '@/lib/uploadImage'
 import { extractYouTubeId } from '@/lib/youtube'
 import { normalizeFacebookVideoUrl, isFacebookReel } from '@/lib/facebook'
+import { isDirectImageUrl, extractStandaloneYoutubeId } from '@/lib/articleMedia'
 
 const SIZES = [
   { label: 'Small', v: '2' }, { label: 'Normal', v: '3' }, { label: 'Large', v: '4' },
@@ -269,13 +270,21 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
     }
     setError('')
     if (promptMode === 'link') {
-      const href = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
+      const href = (/^https?:\/\//i.test(raw) || raw.startsWith('/api/')) ? raw : `https://${raw}`
       restoreSelection()
       const sel = window.getSelection()
       if (sel && !sel.isCollapsed && sel.toString().trim()) {
         try { document.execCommand('createLink', false, href) } catch {}
         saveSelection()
         emit()
+      } else if (extractStandaloneYoutubeId(href)) {
+        insertHtml(youtubeBlock(extractStandaloneYoutubeId(href)))
+      } else if (normalizeFacebookVideoUrl(href)) {
+        setPromptBusy(true)
+        await insertFacebookUrl(href)
+        setPromptBusy(false)
+      } else if (isDirectImageUrl(href)) {
+        insertHtml(`<figure class="article-img"><img src="${escapeAttr(href)}" alt=""></figure><p><br></p>`)
       } else {
         insertHtml(`<a href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer">${escapeAttr(href)}</a>`)
       }
@@ -335,22 +344,83 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
       await uploadAndInsertFiles(files)
       return
     }
-    const text = (e.clipboardData?.getData('text/plain') || '').trim()
-    if (!text || /\s/.test(text)) return
-    if (/^(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com|youtu\.be)\//i.test(text)) {
-      const ytId = extractYouTubeId(text)
+
+    // Handle copied HTML <img> (e.g. "Copy image" or Docs/Word HTML paste when clipboardData.files is empty)
+    const pastedHtml = e.clipboardData?.getData('text/html') || ''
+    if (pastedHtml && /<img\b/i.test(pastedHtml) && !/<(?:p|h[1-6]|div|table)\b[\s\S]{80,}/i.test(pastedHtml)) {
+      const srcMatch = pastedHtml.match(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/i)
+      const imgSrc = srcMatch?.[1]?.trim() || ''
+      if (imgSrc.startsWith('data:image/')) {
+        e.preventDefault()
+        try {
+          const resp = await fetch(imgSrc)
+          const blob = await resp.blob()
+          const ext = (blob.type.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '')
+          await uploadAndInsertFiles([new File([blob], `pasted.${ext}`, { type: blob.type || 'image/png' })])
+        } catch {
+          setError('Pasted image could not be uploaded; use the Insert Image button')
+        }
+        return
+      }
+      if (imgSrc && (/^https?:\/\//i.test(imgSrc) || imgSrc.startsWith('/api/file/'))) {
+        e.preventDefault()
+        insertHtml(`<figure class="article-img"><img src="${escapeAttr(imgSrc)}" alt=""></figure><p><br></p>`)
+        return
+      }
+    }
+
+    const rawText = (e.clipboardData?.getData('text/plain') || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim()
+    if (!rawText) return
+
+    // Single URL paste: YouTube, Facebook Video, or Direct Image URL -> visual embed
+    if (!/\s/.test(rawText)) {
+      const ytId = extractStandaloneYoutubeId(rawText)
       if (ytId) {
         e.preventDefault()
         insertHtml(youtubeBlock(ytId))
         return
       }
+      if (normalizeFacebookVideoUrl(rawText)) {
+        e.preventDefault()
+        setPromptBusy(true)
+        await insertFacebookUrl(rawText)
+        setPromptBusy(false)
+        return
+      }
+      if (isDirectImageUrl(rawText)) {
+        e.preventDefault()
+        insertHtml(`<figure class="article-img"><img src="${escapeAttr(rawText)}" alt=""></figure><p><br></p>`)
+        return
+      }
     }
-    if (normalizeFacebookVideoUrl(text)) {
+
+    // Multi-line paste containing standalone media URL lines -> turn media lines into embeds & keep prose lines
+    const lines = rawText.split(/\r?\n/)
+    const hasEmbedLine = lines.some((ln) => {
+      const t = ln.trim()
+      return t && !/\s/.test(t) && (extractStandaloneYoutubeId(t) || normalizeFacebookVideoUrl(t) || isDirectImageUrl(t))
+    })
+    if (hasEmbedLine) {
       e.preventDefault()
-      setPromptBusy(true)
-      await insertFacebookUrl(text)
-      setPromptBusy(false)
+      for (const ln of lines) {
+        const t = ln.trim()
+        if (!t) continue
+        if (!/\s/.test(t)) {
+          const ytId = extractStandaloneYoutubeId(t)
+          if (ytId) { insertHtml(youtubeBlock(ytId)); continue }
+          if (normalizeFacebookVideoUrl(t)) { await insertFacebookUrl(t); continue }
+          if (isDirectImageUrl(t)) { insertHtml(`<figure class="article-img"><img src="${escapeAttr(t)}" alt=""></figure><p><br></p>`); continue }
+        }
+        insertHtml(`<p>${t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`)
+      }
     }
+  }
+
+  const onDrop = async (e) => {
+    const files = Array.from(e.dataTransfer?.files || []).filter((f) => f.type?.startsWith('image/'))
+    if (!files.length) return
+    e.preventDefault()
+    await uploadAndInsertFiles(files)
   }
 
   const Btn = ({ onClick, title, active, children }) => (
@@ -496,6 +566,7 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
         onFocus={ensureParagraph}
         onInput={emit}
         onPaste={onPaste}
+        onDrop={onDrop}
         onBlur={() => { saveSelection(); emit() }}
         onKeyUp={saveSelection}
         onMouseUp={saveSelection}
