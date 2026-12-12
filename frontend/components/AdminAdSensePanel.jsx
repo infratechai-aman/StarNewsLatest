@@ -142,7 +142,7 @@ export default function AdminAdSensePanel({ toast }) {
             disabled={loading}
             onClick={() => {
               setLoading(true)
-              fetchAdSenseSettings()
+              fetchAdSenseSettings({ force: true })
                 .then((r) => {
                   setSettings(r)
                   setRawClientInput(r.clientId || '')

@@ -513,3 +513,19 @@ test('adsense helpers normalize IDs, sanitize slots, generate ads.txt, and enfor
   assert.equal(isAdSenseDisallowedPath('/login'), true)
   assert.equal(isAdSenseDisallowedPath('/news/abc123'), false)
 })
+
+test('next.config.js CSP allows Cloudflare Web Analytics beacon without blocking AdSense', async () => {
+  const { default: nextConfig } = await import('../../next.config.js')
+  const headerGroups = await nextConfig.headers()
+  const cspHeader = headerGroups
+    .flatMap((g) => g.headers || [])
+    .find((h) => h.key === 'Content-Security-Policy')
+  assert.ok(cspHeader)
+  const csp = cspHeader.value
+  const scriptSrc = csp.split(';').find((d) => d.trim().startsWith('script-src ')) || ''
+  const connectSrc = csp.split(';').find((d) => d.trim().startsWith('connect-src ')) || ''
+  assert.ok(scriptSrc.includes('https://static.cloudflareinsights.com'))
+  assert.ok(scriptSrc.includes('https://pagead2.googlesyndication.com'))
+  assert.ok(connectSrc.includes('https://cloudflareinsights.com'))
+  assert.ok(connectSrc.includes('https://static.cloudflareinsights.com'))
+})

@@ -12,6 +12,7 @@ import { getLocalizedText } from '@/lib/newsData'
 import { proxyImageUrl } from '@/lib/imageProxy'
 import { trimImageElementLetterbox } from '@/lib/bannerTrim'
 import {
+  getContentSettings,
   getPremiumAdSettings,
   getSidebarAdSettings,
   getTrendingSettings,
@@ -724,9 +725,19 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
     const handleSettingsChange = () => {
       loadSettings()
     }
+    const handleStorageChange = (e) => {
+      if (e?.key && e.key !== 'starnews_content_settings') return
+      // Read cross-tab updates directly from localStorage instead of hitting `/api/ads/*`
+      // and rewriting localStorage, which previously caused a cross-tab request storm.
+      setBusinessAdSettings(getBusinessAdSettings())
+      setTrendingSettings(getTrendingSettings())
+      const cs = getContentSettings()
+      if (cs?.premiumAd) setPremiumAdSettings(cs.premiumAd)
+      if (cs?.sidebarAd) setSidebarAdSettings(cs.sidebarAd)
+    }
     if (typeof window !== 'undefined') {
       window.addEventListener('adSettingsChanged', handleSettingsChange)
-      window.addEventListener('storage', handleSettingsChange)
+      window.addEventListener('storage', handleStorageChange)
     }
 
     // Refresh ad settings periodically
@@ -735,7 +746,7 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
       clearInterval(interval)
       if (typeof window !== 'undefined') {
         window.removeEventListener('adSettingsChanged', handleSettingsChange)
-        window.removeEventListener('storage', handleSettingsChange)
+        window.removeEventListener('storage', handleStorageChange)
       }
     }
   }, [])
@@ -1140,56 +1151,56 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               <AdSenseUnit slotKey="homeSidebar" label="Ad" className="shrink-0" />
             ) : (
               sidebarAdSettings?.enabled && sidebarAdSettings?.items?.length > 0 && (() => {
-              const items = sidebarAdSettings.items
-              const activeIdx = currentAdIndex % items.length
-              const activeAd = items[activeIdx]
-              const adImageSrc = proxyImageUrl(activeAd?.imageUrl || '/placeholder-news.svg')
-              return (
-                <div
-                  className="relative overflow-hidden cursor-pointer bg-[#0f111a] w-full aspect-[210/297] shrink-0 rounded-xl shadow-sm group"
-                  onClick={() => {
-                    if (activeAd?.destinationUrl) window.open(activeAd.destinationUrl, '_blank')
-                  }}
-                >
-                  <Image
-                    src={adImageSrc}
-                    alt=""
-                    fill
-                    aria-hidden="true"
-                    className="object-cover scale-110 blur-xl opacity-55 brightness-75 pointer-events-none"
-                    onError={fallbackNewsImage}
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/45 pointer-events-none" />
-                  <Image
-                    src={adImageSrc}
-                    alt="Advertisement"
-                    fill
-                    sizes="320px"
-                    className="object-contain p-1 transition-opacity duration-700"
-                    onError={fallbackNewsImage}
-                  />
-                  <Badge className="absolute top-2.5 right-2.5 bg-black/60 text-white text-[9px] px-1.5 py-0.5 border-none rounded-sm backdrop-blur-sm z-10">
-                    Ad
-                  </Badge>
-                  {items.length > 1 && (
-                    <div className="absolute bottom-2.5 left-0 right-0 flex justify-center gap-1.5 z-10">
-                      {items.map((_, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          aria-label={`Ad slide ${idx + 1}`}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setCurrentAdIndex(idx)
-                          }}
-                          className={`h-1.5 rounded-full transition-all ${idx === activeIdx ? 'bg-white w-4 shadow' : 'bg-white/50 hover:bg-white/80 w-1.5'}`}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )
-            })()
+                const items = sidebarAdSettings.items
+                const activeIdx = currentAdIndex % items.length
+                const activeAd = items[activeIdx]
+                const adImageSrc = proxyImageUrl(activeAd?.imageUrl || '/placeholder-news.svg')
+                return (
+                  <div
+                    className="relative overflow-hidden cursor-pointer bg-[#0f111a] w-full aspect-[210/297] shrink-0 rounded-xl shadow-sm group"
+                    onClick={() => {
+                      if (activeAd?.destinationUrl) window.open(activeAd.destinationUrl, '_blank')
+                    }}
+                  >
+                    <Image
+                      src={adImageSrc}
+                      alt=""
+                      fill
+                      aria-hidden="true"
+                      className="object-cover scale-110 blur-xl opacity-55 brightness-75 pointer-events-none"
+                      onError={fallbackNewsImage}
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/45 pointer-events-none" />
+                    <Image
+                      src={adImageSrc}
+                      alt="Advertisement"
+                      fill
+                      sizes="320px"
+                      className="object-contain p-1 transition-opacity duration-700"
+                      onError={fallbackNewsImage}
+                    />
+                    <Badge className="absolute top-2.5 right-2.5 bg-black/60 text-white text-[9px] px-1.5 py-0.5 border-none rounded-sm backdrop-blur-sm z-10">
+                      Ad
+                    </Badge>
+                    {items.length > 1 && (
+                      <div className="absolute bottom-2.5 left-0 right-0 flex justify-center gap-1.5 z-10">
+                        {items.map((_, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            aria-label={`Ad slide ${idx + 1}`}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setCurrentAdIndex(idx)
+                            }}
+                            className={`h-1.5 rounded-full transition-all ${idx === activeIdx ? 'bg-white w-4 shadow' : 'bg-white/50 hover:bg-white/80 w-1.5'}`}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )
+              })()
             )}
 
             {/* Weather widget fills remaining sidebar height cleanly */}

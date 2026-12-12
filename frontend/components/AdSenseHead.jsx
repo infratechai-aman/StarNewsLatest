@@ -52,16 +52,22 @@ export default function AdSenseHead({ initialSettings = null }) {
       apply(getAdSenseSettings())
     }
 
-    fetchAdSenseSettings().then((st) => apply(st)).catch(() => {})
+    if (!isAdSenseDisallowedPath(window.location.pathname)) {
+      fetchAdSenseSettings().then((st) => apply(st)).catch(() => {})
+    }
 
     const onSettingsChange = () => {
-      fetchAdSenseSettings().then((st) => apply(st)).catch(() => apply(getAdSenseSettings()))
+      apply(getAdSenseSettings())
+    }
+    const onStorageChange = (e) => {
+      if (e?.key && e.key !== 'starnews_content_settings') return
+      apply(getAdSenseSettings())
     }
     window.addEventListener('adSettingsChanged', onSettingsChange)
-    window.addEventListener('storage', onSettingsChange)
+    window.addEventListener('storage', onStorageChange)
     return () => {
       window.removeEventListener('adSettingsChanged', onSettingsChange)
-      window.removeEventListener('storage', onSettingsChange)
+      window.removeEventListener('storage', onStorageChange)
     }
   }, [initialSettings])
 

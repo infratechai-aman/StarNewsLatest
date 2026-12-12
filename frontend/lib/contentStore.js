@@ -4,6 +4,38 @@ import { getFreshToken } from '@/lib/api'
 import { getDefaultAdSenseSettings, sanitizeAdSenseSettings } from '@/lib/adsense'
 
 const STORAGE_KEY = 'starnews_content_settings'
+const AD_FETCH_CACHE_TTL_MS = 10 * 1000
+const AD_FETCH_CACHE = new Map()
+const IN_FLIGHT_AD_FETCHES = new Map()
+
+export const invalidateAdFetchCache = (key = null) => {
+    if (!key) {
+        AD_FETCH_CACHE.clear()
+        return
+    }
+    AD_FETCH_CACHE.delete(key)
+}
+
+const cachedAdFetch = async (cacheKey, fetcher, force = false) => {
+    const cached = !force ? AD_FETCH_CACHE.get(cacheKey) : null
+    if (cached && Date.now() - cached.ts < AD_FETCH_CACHE_TTL_MS) {
+        return cached.value
+    }
+    if (!force && IN_FLIGHT_AD_FETCHES.has(cacheKey)) {
+        return IN_FLIGHT_AD_FETCHES.get(cacheKey)
+    }
+    const promise = (async () => {
+        const value = await fetcher()
+        AD_FETCH_CACHE.set(cacheKey, { value, ts: Date.now() })
+        return value
+    })()
+    IN_FLIGHT_AD_FETCHES.set(cacheKey, promise)
+    try {
+        return await promise
+    } finally {
+        IN_FLIGHT_AD_FETCHES.delete(cacheKey)
+    }
+}
 
 // Default settings
 const defaultSettings = {
@@ -109,25 +141,50 @@ export const saveContentSettings = (settings) => {
     }
 }
 
-// Premium Ad helpers
-export const getPremiumAdSettings = async () => {
+// Persist a single server-synced slice only when its data actually changed, without
+// bumping `lastUpdated`, so idle multi-tab browsers never bounce `storage` events.
+const syncContentSettingSlice = (key, nextValue) => {
+    if (typeof window === 'undefined') return false
+
     try {
-        const res = await fetch('/api/ads/premium')
-        const data = await res.json()
-        if (data.enabled === false) {
-            return { enabled: false, imageUrl: '', linkUrl: '', title: '' }
+        const current = getContentSettings()
+        if (JSON.stringify(current[key] ?? null) === JSON.stringify(nextValue ?? null)) {
+            return false
         }
-        if (data.enabled && (data.imageUrl || data.desktopImageUrl)) {
-            return data
-        }
-        return { ...defaultSettings.premiumAd, enabled: false }
+        const updatedSettings = { ...current, [key]: nextValue }
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedSettings))
+        return true
     } catch (error) {
-        console.error('Error fetching premium ad settings:', error)
-        return { ...defaultSettings.premiumAd, enabled: false }
+        console.error('Error syncing content setting:', error)
+        return false
     }
 }
 
+// Premium Ad helpers
+export const getPremiumAdSettings = async ({ force = false } = {}) => {
+    return cachedAdFetch('premium', async () => {
+        try {
+            const res = await fetch('/api/ads/premium')
+            const data = await res.json()
+            if (data.enabled === false) {
+                const disabled = { enabled: false, imageUrl: '', linkUrl: '', title: '' }
+                syncContentSettingSlice('premiumAd', disabled)
+                return disabled
+            }
+            if (data.enabled && (data.imageUrl || data.desktopImageUrl)) {
+                syncContentSettingSlice('premiumAd', data)
+                return data
+            }
+            return { ...defaultSettings.premiumAd, enabled: false }
+        } catch (error) {
+            console.error('Error fetching premium ad settings:', error)
+            return { ...defaultSettings.premiumAd, enabled: false }
+        }
+    }, force)
+}
+
 export const savePremiumAdSettings = async (adSettings) => {
+    invalidateAdFetchCache('premium')
     try {
         const token = typeof window !== 'undefined' ? localStorage.getItem('token') : ''
         const res = await fetch('/api/ads/premium', {
@@ -151,37 +208,37 @@ export const savePremiumAdSettings = async (adSettings) => {
     }
 }
 
-export const getSidebarAdSettings = async () => {
-    try {
-        const res = await fetch('/api/ads/sidebar')
-        const data = await res.json()
-        if (data.enabled === false) {
+export const getSidebarAdSettings = async ({ force = false } = {}) => {
+    return cachedAdFetch('sidebar', async () => {
+        try {
+            const res = await fetch('/api/ads/sidebar')
+            const data = await res.json()
+            if (data.enabled === false) {
+                const settings = getContentSettings()
+                syncContentSettingSlice('sidebarAd', { ...(settings.sidebarAd || {}), ...data, enabled: false })
+                return { enabled: false, items: [] }
+            }
+            if (data.enabled && data.items && data.items.length > 0) {
+                syncContentSettingSlice('sidebarAd', data)
+                return data
+            }
+            return { enabled: false, items: [] }
+        } catch (error) {
+            console.error('Error fetching sidebar ad settings:', error)
             const settings = getContentSettings()
-            settings.sidebarAd = { ...(settings.sidebarAd || {}), ...data, enabled: false }
-            saveContentSettings(settings)
+            if (settings.sidebarAd && settings.sidebarAd.enabled === false) {
+                return { enabled: false, items: [] }
+            }
+            if (settings.sidebarAd?.items && settings.sidebarAd.items.length > 0) {
+                return settings.sidebarAd
+            }
             return { enabled: false, items: [] }
         }
-        if (data.enabled && data.items && data.items.length > 0) {
-            const settings = getContentSettings()
-            settings.sidebarAd = data
-            saveContentSettings(settings)
-            return data
-        }
-        return { enabled: false, items: [] }
-    } catch (error) {
-        console.error('Error fetching sidebar ad settings:', error)
-        const settings = getContentSettings()
-        if (settings.sidebarAd && settings.sidebarAd.enabled === false) {
-            return { enabled: false, items: [] }
-        }
-        if (settings.sidebarAd?.items && settings.sidebarAd.items.length > 0) {
-            return settings.sidebarAd
-        }
-        return { enabled: false, items: [] }
-    }
+    }, force)
 }
 
 export const saveSidebarAdSettings = async (adSettings) => {
+    invalidateAdFetchCache('sidebar')
     try {
         const token = typeof window !== 'undefined' ? localStorage.getItem('token') : ''
         const res = await fetch('/api/ads/sidebar', {
@@ -229,6 +286,7 @@ export const getArticleAdSettings = () => {
 }
 
 export const saveArticleAdSettings = (adSettings) => {
+    invalidateAdFetchCache('article')
     const settings = getContentSettings()
     settings.articleAd = { ...settings.articleAd, ...adSettings }
     const res = saveContentSettings(settings)
@@ -252,6 +310,7 @@ export const getBusinessAdSettings = () => {
 }
 
 export const saveBusinessAdSettings = (adSettings) => {
+    invalidateAdFetchCache('business')
     const settings = getContentSettings()
     settings.businessAd = { ...settings.businessAd, ...adSettings }
     const res = saveContentSettings(settings)
@@ -322,6 +381,7 @@ export const isTrendingSectionVisible = () => {
 
 // Reset to defaults
 export const resetContentSettings = () => {
+    invalidateAdFetchCache()
     if (typeof window === 'undefined') return false
 
     try {
@@ -368,20 +428,24 @@ const postAdSlot = async (slot, body) => {
     }
 }
 
-const pullAdSlot = async (slot, localKey) => {
-    try {
-        const res = await fetch(`/api/ads/${slot}?_t=${Date.now()}`, { cache: 'no-store' })
-        const data = await res.json()
-        if (data && data.settings) {
-            const settings = getContentSettings()
-            settings[localKey] = { ...(settings[localKey] || {}), ...data.settings }
-            saveContentSettings(settings)
-        }
-    } catch { /* offline: use the cached copy */ }
+const pullAdSlot = async (slot, localKey, force = false) => {
+    return cachedAdFetch(slot, async () => {
+        try {
+            const res = await fetch(`/api/ads/${slot}?_t=${Date.now()}`, { cache: 'no-store' })
+            const data = await res.json()
+            if (data && data.settings) {
+                const current = getContentSettings()
+                const merged = { ...(current[localKey] || {}), ...data.settings }
+                syncContentSettingSlice(localKey, merged)
+                return merged
+            }
+        } catch { /* offline: use the cached copy */ }
+        return null
+    }, force)
 }
 
-export const fetchArticleAdSettings = async () => { await pullAdSlot('article', 'articleAd'); return getArticleAdSettings() }
-export const fetchBusinessAdSettings = async () => { await pullAdSlot('business', 'businessAd'); return getBusinessAdSettings() }
+export const fetchArticleAdSettings = async ({ force = false } = {}) => { await pullAdSlot('article', 'articleAd', force); return getArticleAdSettings() }
+export const fetchBusinessAdSettings = async ({ force = false } = {}) => { await pullAdSlot('business', 'businessAd', force); return getBusinessAdSettings() }
 
 // Admin saves: keep the old local behaviour and also store on the server.
 export const saveArticleAdSettingsRemote = async (adSettings) => {
@@ -403,6 +467,7 @@ export const getAdSenseSettings = () => {
 }
 
 export const saveAdSenseSettings = (adsenseSettings) => {
+    invalidateAdFetchCache('adsense')
     const envClient = typeof process !== 'undefined' ? (process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID || '') : ''
     const sanitized = sanitizeAdSenseSettings(adsenseSettings, envClient)
     const settings = getContentSettings()
@@ -414,20 +479,20 @@ export const saveAdSenseSettings = (adsenseSettings) => {
     return res
 }
 
-export const fetchAdSenseSettings = async () => {
+export const fetchAdSenseSettings = async ({ force = false } = {}) => {
     const envClient = typeof process !== 'undefined' ? (process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID || '') : ''
-    try {
-        const res = await fetch(`/api/ads/adsense?_t=${Date.now()}`, { cache: 'no-store' })
-        const data = await res.json()
-        if (data && data.settings) {
-            const sanitized = sanitizeAdSenseSettings(data.settings, envClient)
-            const settings = getContentSettings()
-            settings.adsense = sanitized
-            saveContentSettings(settings)
-            return sanitized
-        }
-    } catch { /* offline: fall back to cached copy */ }
-    return getAdSenseSettings()
+    return cachedAdFetch('adsense', async () => {
+        try {
+            const res = await fetch(`/api/ads/adsense?_t=${Date.now()}`, { cache: 'no-store' })
+            const data = await res.json()
+            if (data && data.settings) {
+                const sanitized = sanitizeAdSenseSettings(data.settings, envClient)
+                syncContentSettingSlice('adsense', sanitized)
+                return sanitized
+            }
+        } catch { /* offline: fall back to cached copy */ }
+        return getAdSenseSettings()
+    }, force)
 }
 
 export const saveAdSenseSettingsRemote = async (adsenseSettings) => {

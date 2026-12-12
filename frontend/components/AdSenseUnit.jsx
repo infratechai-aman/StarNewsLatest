@@ -36,7 +36,8 @@ export function useAdSenseSettings() {
     if (!sharedAdSenseState) {
       sharedAdSenseState = getAdSenseSettings()
     }
-    if (!pendingFetch) {
+    const disallowed = isAdSenseDisallowedPath(window.location.pathname)
+    if (!disallowed && !pendingFetch) {
       pendingFetch = fetchAdSenseSettings()
         .then((res) => {
           notifyListeners(res)
@@ -48,19 +49,20 @@ export function useAdSenseSettings() {
         })
     }
 
-    const handleRefresh = () => {
-      fetchAdSenseSettings()
-        .then((res) => notifyListeners(res))
-        .catch(() => {})
+    // Sync from localStorage without making network calls so multi-tab `storage`
+    // events never cascade into `/api/ads/adsense` storms.
+    const handleLocalSync = (e) => {
+      if (e?.type === 'storage' && e.key && e.key !== 'starnews_content_settings') return
+      notifyListeners(getAdSenseSettings())
     }
 
-    window.addEventListener('adSettingsChanged', handleRefresh)
-    window.addEventListener('storage', handleRefresh)
+    window.addEventListener('adSettingsChanged', handleLocalSync)
+    window.addEventListener('storage', handleLocalSync)
     return () => {
       mounted = false
       listeners.delete(syncLocal)
-      window.removeEventListener('adSettingsChanged', handleRefresh)
-      window.removeEventListener('storage', handleRefresh)
+      window.removeEventListener('adSettingsChanged', handleLocalSync)
+      window.removeEventListener('storage', handleLocalSync)
     }
   }, [])
 
