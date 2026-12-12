@@ -4307,9 +4307,17 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                       {allReporters.map((reporter) => (
                         <div key={reporter.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border border-gray-100 rounded-xl hover:bg-gray-50 transition-colors bg-white gap-3">
                           <div className="flex items-center gap-4">
-                            <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full flex items-center justify-center text-white font-bold text-lg shadow-sm shrink-0">
-                              {reporter.name?.charAt(0)?.toUpperCase() || 'R'}
-                            </div>
+                            {reporter.profileImage ? (
+                              <img
+                                src={getProxiedImageUrl(reporter.profileImage)}
+                                alt={reporter.name || 'Reporter'}
+                                className="w-12 h-12 rounded-full object-cover shadow-sm shrink-0 border border-gray-200"
+                              />
+                            ) : (
+                              <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full flex items-center justify-center text-white font-bold text-lg shadow-sm shrink-0">
+                                {reporter.name?.charAt(0)?.toUpperCase() || 'R'}
+                              </div>
+                            )}
                             <div>
                               <h4 className="font-bold text-gray-800">{reporter.name}</h4>
                               <div className="flex items-center gap-2 mt-0.5">

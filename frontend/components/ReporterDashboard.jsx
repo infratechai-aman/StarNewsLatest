@@ -12,14 +12,20 @@ import {
   AlertTriangle, Check, FileText, Upload, File, Search, Bell,
   ChevronDown, ChevronRight, Lock, ArrowRight, Zap, BarChart2,
   HelpCircle, ExternalLink, User, ShieldCheck, Eye, Sparkles, Send,
-  RefreshCw, Youtube
+  RefreshCw, Youtube, Camera, EyeOff, Loader2
 } from 'lucide-react'
 import DOMPurify from 'dompurify'
 import { formatArticleHtml } from '@/lib/articleFormat'
 import { useToast } from '@/hooks/use-toast'
 import { INDIAN_CITIES_SORTED } from '@/lib/indianCities'
-import { getFreshToken, authenticatedFetch } from '@/lib/api'
-import { compressImage } from '@/lib/imageCompress'
+import { auth, getFreshToken, authenticatedFetch } from '@/lib/api'
+import {
+  compressImage,
+  compressProfileImage,
+  formatFileSize,
+  PROFILE_IMAGE_MAX_UPLOAD_MB,
+  PROFILE_IMAGE_MAX_OUTPUT_KB,
+} from '@/lib/imageCompress'
 import { proxyImageUrl } from '@/lib/imageProxy'
 import { localizeArticleFields, getAuthoredText } from '@/lib/translation'
 import { normalizeFacebookVideoUrl } from '@/lib/facebook'
@@ -35,9 +41,26 @@ import {
 
 const extractReporterText = (v, preferredLang = null) => getAuthoredText(v, preferredLang)
 
-const ReporterDashboard = ({ user, onLogout }) => {
+const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
   const { toast } = useToast()
+  const [profileUser, setProfileUser] = useState(user)
   const [activeTab, setActiveTab] = useState('submit-news')
+  const [uploadingAvatar, setUploadingAvatar] = useState(false)
+  const [avatarSizeNote, setAvatarSizeNote] = useState('')
+  const [passwordForm, setPasswordForm] = useState({
+    oldPassword: '',
+    newPassword: '',
+    confirmPassword: ''
+  })
+  const [showPasswords, setShowPasswords] = useState({ old: false, next: false, confirm: false })
+  const [passwordLoading, setPasswordLoading] = useState(false)
+  const [passwordFeedback, setPasswordFeedback] = useState({ type: '', message: '' })
+
+  useEffect(() => {
+    setProfileUser(user)
+  }, [user])
+
+  const activeUser = profileUser || user
   const [myNews, setMyNews] = useState([])
   const [myPapers, setMyPapers] = useState([])
   const [loading, setLoading] = useState(true)
@@ -369,6 +392,102 @@ const ReporterDashboard = ({ user, onLogout }) => {
     }
   }
 
+  const handleProfilePhotoUpload = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+
+    setUploadingAvatar(true)
+    setAvatarSizeNote('')
+    try {
+      const compressed = await compressProfileImage(file)
+      const ext = 'jpg'
+      const filename = (file.name || 'profile').replace(/\.[^.]+$/, '') + `.${ext}`
+      const uploadFile = new File([compressed.blob], filename, { type: compressed.blob.type || 'image/jpeg' })
+
+      const formData = new FormData()
+      formData.append('file', uploadFile)
+
+      const uploadRes = await authenticatedFetch('/api/upload', {
+        method: 'POST',
+        body: formData
+      })
+      const uploadData = await uploadRes.json().catch(() => ({}))
+      if (!uploadRes.ok || !uploadData.url) {
+        throw new Error(uploadData.error || `Upload failed (${uploadRes.status})`)
+      }
+
+      const updatedProfile = await auth.updateProfile({ profileImage: uploadData.url })
+      const nextUser = { ...(activeUser || {}), ...updatedProfile, profileImage: uploadData.url }
+      setProfileUser(nextUser)
+      onUserUpdated?.(nextUser)
+
+      const summary = `${formatFileSize(compressed.originalSize)} → ${formatFileSize(compressed.compressedSize)}`
+      setAvatarSizeNote(`Compressed & saved (${summary}, max ${PROFILE_IMAGE_MAX_OUTPUT_KB}KB)`)
+      toast({ title: 'Profile picture updated', description: summary })
+    } catch (err) {
+      toast({ title: 'Profile photo failed', description: err.message, variant: 'destructive' })
+    } finally {
+      setUploadingAvatar(false)
+    }
+  }
+
+  const handleRemoveProfilePhoto = async () => {
+    setUploadingAvatar(true)
+    try {
+      const updatedProfile = await auth.updateProfile({ profileImage: '' })
+      const nextUser = { ...(activeUser || {}), ...updatedProfile, profileImage: '' }
+      setProfileUser(nextUser)
+      onUserUpdated?.(nextUser)
+      setAvatarSizeNote('')
+      toast({ title: 'Profile picture removed' })
+    } catch (err) {
+      toast({ title: 'Failed to remove photo', description: err.message, variant: 'destructive' })
+    } finally {
+      setUploadingAvatar(false)
+    }
+  }
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault()
+    setPasswordFeedback({ type: '', message: '' })
+
+    if (!passwordForm.oldPassword || !passwordForm.newPassword || !passwordForm.confirmPassword) {
+      setPasswordFeedback({ type: 'error', message: 'Please fill in all password fields.' })
+      return
+    }
+    if (passwordForm.newPassword.length < 8) {
+      setPasswordFeedback({ type: 'error', message: 'New password must be at least 8 characters.' })
+      return
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setPasswordFeedback({ type: 'error', message: 'New password and confirm password do not match.' })
+      return
+    }
+    if (passwordForm.oldPassword === passwordForm.newPassword) {
+      setPasswordFeedback({ type: 'error', message: 'New password must be different from your current password.' })
+      return
+    }
+
+    setPasswordLoading(true)
+    try {
+      await auth.changePassword({
+        oldPassword: passwordForm.oldPassword,
+        newPassword: passwordForm.newPassword,
+        confirmPassword: passwordForm.confirmPassword,
+      })
+      setPasswordForm({ oldPassword: '', newPassword: '', confirmPassword: '' })
+      setPasswordFeedback({ type: 'success', message: 'Password changed successfully.' })
+      toast({ title: 'Password Changed', description: 'Your password has been updated successfully.' })
+    } catch (err) {
+      const msg = err.message || 'Failed to change password.'
+      setPasswordFeedback({ type: 'error', message: msg })
+      toast({ title: 'Password Change Failed', description: msg, variant: 'destructive' })
+    } finally {
+      setPasswordLoading(false)
+    }
+  }
+
   const handlePdfFileChange = (e) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -619,11 +738,19 @@ const ReporterDashboard = ({ user, onLogout }) => {
                 onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
                 className="flex items-center gap-2.5 p-1 sm:pr-3 rounded-full sm:rounded-xl hover:bg-gray-50 border border-gray-200/80 bg-white transition-all text-left cursor-pointer"
               >
-                <div className="w-8 h-8 rounded-full bg-slate-900 text-white font-black text-xs flex items-center justify-center shadow-xs">
-                  {user?.name ? user.name.charAt(0).toUpperCase() : 'R'}
-                </div>
+                {activeUser?.profileImage ? (
+                  <img
+                    src={proxyImageUrl(activeUser.profileImage)}
+                    alt={activeUser?.name || 'Reporter'}
+                    className="w-8 h-8 rounded-full object-cover shadow-xs border border-gray-200"
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded-full bg-slate-900 text-white font-black text-xs flex items-center justify-center shadow-xs">
+                    {activeUser?.name ? activeUser.name.charAt(0).toUpperCase() : 'R'}
+                  </div>
+                )}
                 <div className="hidden sm:flex flex-col leading-tight pr-1">
-                  <span className="text-xs font-bold text-gray-900 truncate max-w-[120px]">{user?.name || 'Reporter'}</span>
+                  <span className="text-xs font-bold text-gray-900 truncate max-w-[120px]">{activeUser?.name || 'Reporter'}</span>
                   <span className="text-[10px] text-gray-400 font-mono tracking-tight">{reporterIdDisplay}</span>
                 </div>
                 <ChevronDown className="w-3.5 h-3.5 text-gray-400 hidden sm:block" />
@@ -632,14 +759,20 @@ const ReporterDashboard = ({ user, onLogout }) => {
               {profileDropdownOpen && (
                 <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-gray-100 p-2 z-50 animate-in fade-in zoom-in-95">
                   <div className="px-3 py-2 border-b border-gray-100 mb-1">
-                    <p className="text-xs font-bold text-gray-900 truncate">{user?.name || 'Reporter'}</p>
-                    <p className="text-[11px] text-gray-400 truncate">{user?.email || 'reporter@starnews.in'}</p>
+                    <p className="text-xs font-bold text-gray-900 truncate">{activeUser?.name || 'Reporter'}</p>
+                    <p className="text-[11px] text-gray-400 truncate">{activeUser?.email || 'reporter@starnews.in'}</p>
                   </div>
                   <button
                     onClick={() => { setActiveTab('my-profile'); setProfileDropdownOpen(false) }}
                     className="w-full text-left px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 rounded-xl flex items-center gap-2 cursor-pointer"
                   >
-                    <User className="w-3.5 h-3.5 text-gray-400" /> My Profile
+                    <User className="w-3.5 h-3.5 text-gray-400" /> My Profile & Photo
+                  </button>
+                  <button
+                    onClick={() => { setActiveTab('my-profile'); setProfileDropdownOpen(false) }}
+                    className="w-full text-left px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 rounded-xl flex items-center gap-2 cursor-pointer"
+                  >
+                    <Lock className="w-3.5 h-3.5 text-gray-400" /> Change Password
                   </button>
                   <button
                     onClick={() => { setActiveTab('help-support'); setProfileDropdownOpen(false) }}
@@ -1727,28 +1860,77 @@ const ReporterDashboard = ({ user, onLogout }) => {
           {activeTab === 'my-profile' && (
             <div className="space-y-6 animate-in fade-in duration-300">
               <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs p-6 sm:p-8">
-                <div className="flex items-center gap-4 pb-6 border-b border-gray-100">
-                  <div className="w-16 h-16 rounded-2xl bg-slate-900 text-white font-black text-2xl flex items-center justify-center shadow-md">
-                    {user?.name ? user.name.charAt(0).toUpperCase() : 'R'}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-gray-100">
+                  <div className="flex items-center gap-4">
+                    <div className="relative w-20 h-20 rounded-2xl bg-slate-900 text-white font-black text-2xl flex items-center justify-center shadow-md overflow-hidden shrink-0 border border-gray-200">
+                      {activeUser?.profileImage ? (
+                        <img
+                          src={proxyImageUrl(activeUser.profileImage)}
+                          alt={activeUser?.name || 'Reporter'}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        activeUser?.name ? activeUser.name.charAt(0).toUpperCase() : 'R'
+                      )}
+                      {uploadingAvatar && (
+                        <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
+                          <Loader2 className="w-5 h-5 text-white animate-spin" />
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-black text-gray-900">{activeUser?.name || 'Verified Reporter'}</h3>
+                      <p className="text-xs text-gray-400 font-mono mt-0.5">{reporterIdDisplay} • Accredited Journalist</p>
+                      <Badge className="bg-emerald-50 text-emerald-700 border-none text-[10px] font-bold uppercase mt-2">
+                        Active Contributor
+                      </Badge>
+                    </div>
                   </div>
-                  <div>
-                    <h3 className="text-lg font-black text-gray-900">{user?.name || 'Verified Reporter'}</h3>
-                    <p className="text-xs text-gray-400 font-mono mt-0.5">{reporterIdDisplay} • Accredited Journalist</p>
-                    <Badge className="bg-emerald-50 text-emerald-700 border-none text-[10px] font-bold uppercase mt-2">
-                      Active Contributor
-                    </Badge>
+
+                  <div className="flex flex-col sm:items-end gap-1.5">
+                    <div className="flex items-center gap-2">
+                      <label className="cursor-pointer">
+                        <input
+                          type="file"
+                          accept="image/*"
+                          disabled={uploadingAvatar}
+                          onChange={handleProfilePhotoUpload}
+                          className="hidden"
+                        />
+                        <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-xs transition-colors">
+                          <Camera className="w-3.5 h-3.5" />
+                          {uploadingAvatar ? 'Compressing & Uploading...' : (activeUser?.profileImage ? 'Change Photo' : 'Upload Profile Photo')}
+                        </span>
+                      </label>
+                      {activeUser?.profileImage && (
+                        <button
+                          type="button"
+                          disabled={uploadingAvatar}
+                          onClick={handleRemoveProfilePhoto}
+                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Remove
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-gray-500 font-medium">
+                      Min 2MB upload limit supported (up to {PROFILE_IMAGE_MAX_UPLOAD_MB}MB) • Auto-compressed to ≤ {PROFILE_IMAGE_MAX_OUTPUT_KB}KB
+                    </p>
+                    {avatarSizeNote && (
+                      <p className="text-[11px] text-emerald-600 font-semibold">{avatarSizeNote}</p>
+                    )}
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
                   <div className="p-4 rounded-xl bg-gray-50/60 border border-gray-100 space-y-1">
                     <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Email Address</span>
-                    <p className="text-sm font-semibold text-gray-800">{user?.email || 'reporter@starnews.in'}</p>
+                    <p className="text-sm font-semibold text-gray-800">{activeUser?.email || 'reporter@starnews.in'}</p>
                   </div>
 
                   <div className="p-4 rounded-xl bg-gray-50/60 border border-gray-100 space-y-1">
                     <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Platform Role</span>
-                    <p className="text-sm font-semibold text-gray-800 capitalize">{user?.role || 'Reporter'}</p>
+                    <p className="text-sm font-semibold text-gray-800 capitalize">{activeUser?.role || 'Reporter'}</p>
                   </div>
 
                   <div className="p-4 rounded-xl bg-gray-50/60 border border-gray-100 space-y-1">
@@ -1763,6 +1945,116 @@ const ReporterDashboard = ({ user, onLogout }) => {
                     </p>
                   </div>
                 </div>
+              </div>
+
+              {/* Change Password Card */}
+              <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs p-6 sm:p-8">
+                <div className="flex items-center gap-3 pb-4 border-b border-gray-100 mb-6">
+                  <div className="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+                    <Lock className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="text-base font-black text-gray-900">Change Password</h4>
+                    <p className="text-xs text-gray-500">Update your reporter account login password (minimum 8 characters)</p>
+                  </div>
+                </div>
+
+                {passwordFeedback.message && (
+                  <div className={`mb-5 p-3.5 rounded-xl text-xs font-semibold flex items-center gap-2 ${passwordFeedback.type === 'success'
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-red-50 text-red-700 border border-red-200'
+                    }`}>
+                    {passwordFeedback.type === 'success' ? <Check className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
+                    <span>{passwordFeedback.message}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleChangePassword} className="space-y-4 max-w-lg">
+                  <div>
+                    <label htmlFor="reporter-current-password" className="text-xs font-bold text-gray-700 uppercase tracking-wider block mb-1.5">
+                      Current Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="reporter-current-password"
+                        type={showPasswords.old ? 'text' : 'password'}
+                        value={passwordForm.oldPassword}
+                        onChange={(e) => setPasswordForm({ ...passwordForm, oldPassword: e.target.value })}
+                        placeholder="Enter current password"
+                        required
+                        className="w-full h-11 px-4 pr-11 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPasswords((s) => ({ ...s, old: !s.old }))}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                        aria-label="Toggle current password visibility"
+                      >
+                        {showPasswords.old ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="reporter-new-password" className="text-xs font-bold text-gray-700 uppercase tracking-wider block mb-1.5">
+                      New Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="reporter-new-password"
+                        type={showPasswords.next ? 'text' : 'password'}
+                        value={passwordForm.newPassword}
+                        onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                        placeholder="Minimum 8 characters"
+                        required
+                        minLength={8}
+                        className="w-full h-11 px-4 pr-11 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPasswords((s) => ({ ...s, next: !s.next }))}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                        aria-label="Toggle new password visibility"
+                      >
+                        {showPasswords.next ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="reporter-confirm-password" className="text-xs font-bold text-gray-700 uppercase tracking-wider block mb-1.5">
+                      Confirm New Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="reporter-confirm-password"
+                        type={showPasswords.confirm ? 'text' : 'password'}
+                        value={passwordForm.confirmPassword}
+                        onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                        placeholder="Re-enter new password"
+                        required
+                        minLength={8}
+                        className="w-full h-11 px-4 pr-11 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPasswords((s) => ({ ...s, confirm: !s.confirm }))}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                        aria-label="Toggle confirm password visibility"
+                      >
+                        {showPasswords.confirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <Button
+                    type="submit"
+                    disabled={passwordLoading}
+                    className="bg-slate-900 hover:bg-slate-800 text-white rounded-xl h-11 px-6 text-xs font-semibold shadow-xs cursor-pointer"
+                  >
+                    {passwordLoading ? 'Updating Password...' : 'Update Password'}
+                  </Button>
+                </form>
               </div>
             </div>
           )}

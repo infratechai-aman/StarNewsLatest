@@ -189,5 +189,11 @@ export default function ReporterPage() {
         )
     }
 
-    return <ReporterDashboard user={user} toast={toast} onLogout={handleLogout} />
+    const handleUserUpdated = (nextUser) => {
+        if (!nextUser) return
+        setUser(nextUser)
+        localStorage.setItem('reporterUser', JSON.stringify(nextUser))
+    }
+
+    return <ReporterDashboard user={user} toast={toast} onLogout={handleLogout} onUserUpdated={handleUserUpdated} />
 }

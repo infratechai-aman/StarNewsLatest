@@ -45,6 +45,13 @@ import {
   isAdSenseSlotActive,
   isAdSenseDisallowedPath,
 } from '../../lib/adsense.js'
+import {
+  PROFILE_IMAGE_MAX_UPLOAD_MB,
+  PROFILE_IMAGE_MAX_UPLOAD_BYTES,
+  PROFILE_IMAGE_MAX_OUTPUT_KB,
+  validateProfileImageFile,
+  isAllowedProfileImageUrl,
+} from '../../lib/imageCompress.js'
 
 // ---------- YouTube ----------
 test('extractYouTubeId handles all common URL shapes', () => {
@@ -572,4 +579,21 @@ test('resolveArticleBodyGallery avoids duplicating card thumbnail alongside main
     }, false),
     ['/api/file/second789']
   )
+})
+
+test('profile image validation supports 2MB+ photos up to limit, enforces 200KB output target, and validates URLs', () => {
+  assert.ok(PROFILE_IMAGE_MAX_UPLOAD_MB >= 2)
+  assert.equal(PROFILE_IMAGE_MAX_OUTPUT_KB, 200)
+
+  assert.equal(validateProfileImageFile({ size: 2 * 1024 * 1024, type: 'image/jpeg' }).valid, true)
+  assert.equal(validateProfileImageFile({ size: 4 * 1024 * 1024, type: 'image/png' }).valid, true)
+  assert.equal(validateProfileImageFile({ size: PROFILE_IMAGE_MAX_UPLOAD_BYTES + 1, type: 'image/jpeg' }).valid, false)
+  assert.equal(validateProfileImageFile({ size: 100 * 1024, type: 'application/pdf' }).valid, false)
+
+  assert.equal(isAllowedProfileImageUrl(''), true)
+  assert.equal(isAllowedProfileImageUrl('/api/file/abc123_XYZ'), true)
+  assert.equal(isAllowedProfileImageUrl('https://cdn.example.com/avatar.jpg'), true)
+  assert.equal(isAllowedProfileImageUrl('http://insecure.example.com/a.jpg'), false)
+  assert.equal(isAllowedProfileImageUrl('javascript:alert(1)'), false)
+  assert.equal(isAllowedProfileImageUrl('data:image/png;base64,AAAA'), false)
 })

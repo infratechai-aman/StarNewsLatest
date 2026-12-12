@@ -155,6 +155,67 @@ export const compressImage = async (file, maxSizeKB = 300, maxWidth = 1200) => {
   return result.dataUrl
 }
 
+export const PROFILE_IMAGE_MAX_UPLOAD_MB = 5
+export const PROFILE_IMAGE_MAX_UPLOAD_BYTES = PROFILE_IMAGE_MAX_UPLOAD_MB * 1024 * 1024
+export const PROFILE_IMAGE_MAX_OUTPUT_KB = 200
+
+/**
+ * Checks whether a persisted profileImage URL is empty (removed), an internal
+ * uploaded file path (`/api/file/<id>`), or a safe HTTPS URL.
+ */
+export function isAllowedProfileImageUrl(value) {
+  if (typeof value !== 'string') return false
+  const trimmed = value.trim()
+  if (!trimmed) return true
+  if (trimmed.length > 500) return false
+  if (/^\/api\/file\/[A-Za-z0-9_-]+$/.test(trimmed)) return true
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Validates a selected profile picture File before compression/upload.
+ * Supports at least 2MB+ photos (up to 5MB) and ensures only image files are accepted.
+ */
+export function validateProfileImageFile(file) {
+  if (!file || typeof file.size !== 'number') {
+    return { valid: false, error: 'Please select an image file.' }
+  }
+  const type = String(file.type || '').toLowerCase()
+  if (type && !type.startsWith('image/')) {
+    return { valid: false, error: 'Only image files (JPG, PNG, WebP) are allowed.' }
+  }
+  if (file.size > PROFILE_IMAGE_MAX_UPLOAD_BYTES) {
+    return {
+      valid: false,
+      error: `Image is too large (${formatFileSize(file.size)}). Max upload size is ${PROFILE_IMAGE_MAX_UPLOAD_MB}MB (min 2MB+ supported).`,
+    }
+  }
+  return { valid: true, error: null }
+}
+
+/**
+ * Compresses a reporter/user profile picture to strictly fit under 200KB.
+ */
+export async function compressProfileImage(file) {
+  const check = validateProfileImageFile(file)
+  if (!check.valid) throw new Error(check.error)
+
+  const result = await compressImageFile(file, {
+    maxSizeKB: PROFILE_IMAGE_MAX_OUTPUT_KB,
+    maxWidth: 600,
+    maxHeight: 600,
+  })
+  if (result.compressedSize > PROFILE_IMAGE_MAX_OUTPUT_KB * 1024) {
+    throw new Error(`Could not compress image under ${PROFILE_IMAGE_MAX_OUTPUT_KB}KB. Please try a smaller photo.`)
+  }
+  return result
+}
+
 /**
  * Helper: get a human-readable file size string
  */

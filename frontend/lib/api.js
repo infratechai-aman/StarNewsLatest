@@ -277,6 +277,10 @@ export const auth = {
     }
   },
   getMe: () => apiRequest('/auth/me'),
+  updateProfile: (data) => {
+    invalidateClientCache('/auth/me')
+    return apiRequest('/auth/me', { method: 'PUT', body: JSON.stringify(data) })
+  },
   changePassword: (data) => apiRequest('/auth/change-password', { method: 'POST', body: JSON.stringify(data) }),
 }
 

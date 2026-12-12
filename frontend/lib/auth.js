@@ -11,6 +11,11 @@ export { ROLES }
 const userDocCache = new Map()
 const USER_DOC_CACHE_TTL = 5 * 60 * 1000 // 5 minutes
 
+export function invalidateUserDocCache(uid) {
+  if (!uid) return
+  userDocCache.delete(uid)
+}
+
 // Bootstrap admins recognised by email. Only honoured when Firebase says the email is
 // VERIFIED: otherwise anyone could register one of these addresses (if unused) and get admin.
 const ADMIN_EMAIL_ALLOWLIST = ['riyaz@starnews.com', 'admin@starnews.local', 'talukdaraman24@gmail.com', 'arthomepune@gmail.com']
