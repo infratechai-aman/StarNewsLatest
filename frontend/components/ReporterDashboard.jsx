@@ -21,7 +21,9 @@ import { INDIAN_CITIES_SORTED } from '@/lib/indianCities'
 import { auth, getFreshToken, authenticatedFetch } from '@/lib/api'
 import {
   compressImage,
-  compressProfileImage,
+  validateProfileImageFile,
+  computeProfileCropRect,
+  cropAndCompressProfileImage,
   formatFileSize,
   PROFILE_IMAGE_MAX_UPLOAD_MB,
   PROFILE_IMAGE_MAX_OUTPUT_KB,
@@ -47,6 +49,8 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
   const [activeTab, setActiveTab] = useState('submit-news')
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const [avatarSizeNote, setAvatarSizeNote] = useState('')
+  const [cropModal, setCropModal] = useState(null) // { file, objectUrl, naturalWidth, naturalHeight, zoom, offsetX, offsetY }
+  const cropDragRef = useRef(null)
   const [passwordForm, setPasswordForm] = useState({
     oldPassword: '',
     newPassword: '',
@@ -392,21 +396,53 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
     }
   }
 
-  const handleProfilePhotoUpload = async (e) => {
+  const closeCropModal = () => {
+    setCropModal((prev) => {
+      if (prev?.objectUrl) URL.revokeObjectURL(prev.objectUrl)
+      return null
+    })
+    cropDragRef.current = null
+  }
+
+  const handleProfilePhotoUpload = (e) => {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
 
+    const check = validateProfileImageFile(file)
+    if (!check.valid) {
+      toast({ title: 'Invalid profile photo', description: check.error, variant: 'destructive' })
+      return
+    }
+
+    const objectUrl = URL.createObjectURL(file)
+    setCropModal({
+      file,
+      objectUrl,
+      naturalWidth: 0,
+      naturalHeight: 0,
+      zoom: 1,
+      offsetX: 0,
+      offsetY: 0,
+    })
+  }
+
+  const handleConfirmCroppedPhoto = async () => {
+    if (!cropModal?.file) return
+    const current = cropModal
     setUploadingAvatar(true)
     setAvatarSizeNote('')
     try {
-      const compressed = await compressProfileImage(file)
-      const ext = 'jpg'
-      const filename = (file.name || 'profile').replace(/\.[^.]+$/, '') + `.${ext}`
-      const uploadFile = new File([compressed.blob], filename, { type: compressed.blob.type || 'image/jpeg' })
+      const compressed = await cropAndCompressProfileImage(current.file, {
+        frameSize: 240,
+        zoom: current.zoom,
+        offsetX: current.offsetX,
+        offsetY: current.offsetY,
+      })
+      const filename = (current.file.name || 'profile').replace(/\.[^.]+$/, '') + '.jpg'
 
       const formData = new FormData()
-      formData.append('file', uploadFile)
+      formData.append('file', compressed.blob, filename)
 
       const uploadRes = await authenticatedFetch('/api/upload', {
         method: 'POST',
@@ -423,8 +459,9 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
       onUserUpdated?.(nextUser)
 
       const summary = `${formatFileSize(compressed.originalSize)} → ${formatFileSize(compressed.compressedSize)}`
-      setAvatarSizeNote(`Compressed & saved (${summary}, max ${PROFILE_IMAGE_MAX_OUTPUT_KB}KB)`)
+      setAvatarSizeNote(`Cropped & saved (${summary}, ≤ ${PROFILE_IMAGE_MAX_OUTPUT_KB}KB)`)
       toast({ title: 'Profile picture updated', description: summary })
+      closeCropModal()
     } catch (err) {
       toast({ title: 'Profile photo failed', description: err.message, variant: 'destructive' })
     } finally {
@@ -1914,7 +1951,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                       )}
                     </div>
                     <p className="text-[11px] text-gray-500 font-medium">
-                      Min 2MB upload limit supported (up to {PROFILE_IMAGE_MAX_UPLOAD_MB}MB) • Auto-compressed to ≤ {PROFILE_IMAGE_MAX_OUTPUT_KB}KB
+                      Min 2MB upload limit supported (up to {PROFILE_IMAGE_MAX_UPLOAD_MB}MB) • Face crop & auto-compressed to ≤ {PROFILE_IMAGE_MAX_OUTPUT_KB}KB
                     </p>
                     {avatarSizeNote && (
                       <p className="text-[11px] text-emerald-600 font-semibold">{avatarSizeNote}</p>
@@ -2372,6 +2409,195 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
           </div>
         </div>
       )}
+
+      {/* ─── PROFILE PHOTO FACE-CROP MODAL ─── */}
+      {cropModal && (() => {
+        const frameSize = 240
+        const rect = cropModal.naturalWidth > 0
+          ? computeProfileCropRect({
+              naturalWidth: cropModal.naturalWidth,
+              naturalHeight: cropModal.naturalHeight,
+              frameSize,
+              zoom: cropModal.zoom,
+              offsetX: cropModal.offsetX,
+              offsetY: cropModal.offsetY,
+            })
+          : null
+
+        return (
+          <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-in fade-in">
+            <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-gray-200 overflow-hidden">
+              <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-gray-900 text-sm">Crop Profile Photo</h3>
+                  <p className="text-[11px] text-gray-500">Drag photo & zoom to center your face inside the circle</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={uploadingAvatar}
+                  onClick={closeCropModal}
+                  className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg cursor-pointer"
+                  aria-label="Close crop modal"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 flex flex-col items-center gap-4">
+                <div
+                  className="relative rounded-2xl overflow-hidden bg-slate-900 border border-gray-200 touch-none select-none cursor-grab active:cursor-grabbing"
+                  style={{ width: `${frameSize}px`, height: `${frameSize}px` }}
+                  onPointerDown={(e) => {
+                    if (!rect || uploadingAvatar) return
+                    e.currentTarget.setPointerCapture?.(e.pointerId)
+                    cropDragRef.current = {
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      origX: rect.clampedX,
+                      origY: rect.clampedY,
+                    }
+                  }}
+                  onPointerMove={(e) => {
+                    if (!cropDragRef.current || !cropModal.naturalWidth) return
+                    const dx = e.clientX - cropDragRef.current.startX
+                    const dy = e.clientY - cropDragRef.current.startY
+                    const next = computeProfileCropRect({
+                      naturalWidth: cropModal.naturalWidth,
+                      naturalHeight: cropModal.naturalHeight,
+                      frameSize,
+                      zoom: cropModal.zoom,
+                      offsetX: cropDragRef.current.origX + dx,
+                      offsetY: cropDragRef.current.origY + dy,
+                    })
+                    setCropModal((prev) => prev ? { ...prev, offsetX: next.clampedX, offsetY: next.clampedY } : prev)
+                  }}
+                  onPointerUp={() => { cropDragRef.current = null }}
+                  onPointerCancel={() => { cropDragRef.current = null }}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={cropModal.objectUrl}
+                    alt="Crop preview"
+                    draggable={false}
+                    onLoad={(e) => {
+                      const imgEl = e.currentTarget
+                      setCropModal((prev) => prev ? {
+                        ...prev,
+                        naturalWidth: imgEl.naturalWidth || frameSize,
+                        naturalHeight: imgEl.naturalHeight || frameSize,
+                      } : prev)
+                    }}
+                    style={rect ? {
+                      position: 'absolute',
+                      left: `${rect.imgLeft}px`,
+                      top: `${rect.imgTop}px`,
+                      width: `${rect.dispW}px`,
+                      height: `${rect.dispH}px`,
+                      maxWidth: 'none',
+                      pointerEvents: 'none',
+                    } : { width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none' }}
+                  />
+                  {/* Circular face-guide mask */}
+                  <div
+                    className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-white/90"
+                    style={{ boxShadow: '0 0 0 9999px rgba(15, 23, 42, 0.55)' }}
+                  />
+                </div>
+
+                {/* Zoom & Reset Controls */}
+                <div className="w-full space-y-2">
+                  <div className="flex items-center justify-between text-xs text-gray-600 font-semibold">
+                    <span>Zoom ({cropModal.zoom.toFixed(1)}×)</span>
+                    <button
+                      type="button"
+                      disabled={uploadingAvatar}
+                      onClick={() => setCropModal((prev) => prev ? { ...prev, zoom: 1, offsetX: 0, offsetY: 0 } : prev)}
+                      className="text-[11px] font-semibold text-red-600 hover:underline cursor-pointer"
+                    >
+                      Reset Position
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      disabled={uploadingAvatar}
+                      onClick={() => setCropModal((prev) => prev ? { ...prev, zoom: Math.max(1, +(prev.zoom - 0.2).toFixed(2)) } : prev)}
+                      className="w-8 h-8 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-700 font-bold text-sm cursor-pointer"
+                      aria-label="Zoom out"
+                    >
+                      −
+                    </button>
+                    <input
+                      type="range"
+                      min="1"
+                      max="3.5"
+                      step="0.05"
+                      value={cropModal.zoom}
+                      disabled={uploadingAvatar}
+                      onChange={(e) => {
+                        const nextZoom = parseFloat(e.target.value) || 1
+                        setCropModal((prev) => {
+                          if (!prev) return prev
+                          const next = prev.naturalWidth
+                            ? computeProfileCropRect({
+                                naturalWidth: prev.naturalWidth,
+                                naturalHeight: prev.naturalHeight,
+                                frameSize,
+                                zoom: nextZoom,
+                                offsetX: prev.offsetX,
+                                offsetY: prev.offsetY,
+                              })
+                            : { clampedX: 0, clampedY: 0 }
+                          return { ...prev, zoom: nextZoom, offsetX: next.clampedX, offsetY: next.clampedY }
+                        })
+                      }}
+                      className="flex-1 accent-red-600 cursor-pointer"
+                    />
+                    <button
+                      type="button"
+                      disabled={uploadingAvatar}
+                      onClick={() => setCropModal((prev) => prev ? { ...prev, zoom: Math.min(3.5, +(prev.zoom + 0.2).toFixed(2)) } : prev)}
+                      className="w-8 h-8 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-700 font-bold text-sm cursor-pointer"
+                      aria-label="Zoom in"
+                    >
+                      +
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-center text-gray-500">
+                    Selected file: {formatFileSize(cropModal.file.size)} • Will save cropped under {PROFILE_IMAGE_MAX_OUTPUT_KB}KB
+                  </p>
+                </div>
+              </div>
+
+              <div className="px-5 py-3.5 border-t border-gray-100 bg-gray-50/80 flex items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={uploadingAvatar}
+                  onClick={closeCropModal}
+                  className="rounded-xl text-xs font-semibold h-9 cursor-pointer"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={uploadingAvatar || !cropModal.naturalWidth}
+                  onClick={handleConfirmCroppedPhoto}
+                  className="rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold h-9 px-4 cursor-pointer"
+                >
+                  {uploadingAvatar ? (
+                    <span className="flex items-center gap-1.5"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving...</span>
+                  ) : (
+                    'Crop & Save Photo'
+                  )}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
 
     </div>
   )

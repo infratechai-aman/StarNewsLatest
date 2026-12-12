@@ -51,6 +51,7 @@ import {
   PROFILE_IMAGE_MAX_OUTPUT_KB,
   validateProfileImageFile,
   isAllowedProfileImageUrl,
+  computeProfileCropRect,
 } from '../../lib/imageCompress.js'
 
 // ---------- YouTube ----------
@@ -596,4 +597,42 @@ test('profile image validation supports 2MB+ photos up to limit, enforces 200KB 
   assert.equal(isAllowedProfileImageUrl('http://insecure.example.com/a.jpg'), false)
   assert.equal(isAllowedProfileImageUrl('javascript:alert(1)'), false)
   assert.equal(isAllowedProfileImageUrl('data:image/png;base64,AAAA'), false)
+})
+
+test('computeProfileCropRect centers cover frame and clamps pan offsets cleanly', () => {
+  const centered = computeProfileCropRect({
+    naturalWidth: 1200,
+    naturalHeight: 800,
+    frameSize: 240,
+    zoom: 1,
+    offsetX: 0,
+    offsetY: 0,
+  })
+  assert.equal(Math.round(centered.sx), 200)
+  assert.equal(Math.round(centered.sy), 0)
+  assert.equal(Math.round(centered.sw), 800)
+  assert.equal(Math.round(centered.sh), 800)
+
+  // Excess pan beyond image edge must clamp inside [0..naturalWidth-sw]
+  const clampedRight = computeProfileCropRect({
+    naturalWidth: 1200,
+    naturalHeight: 800,
+    frameSize: 240,
+    zoom: 1,
+    offsetX: 9999,
+    offsetY: 9999,
+  })
+  assert.equal(clampedRight.sx, 0)
+  assert.equal(clampedRight.sy, 0)
+
+  const zoomed = computeProfileCropRect({
+    naturalWidth: 1200,
+    naturalHeight: 800,
+    frameSize: 240,
+    zoom: 2,
+    offsetX: 0,
+    offsetY: 0,
+  })
+  assert.equal(Math.round(zoomed.sw), 400)
+  assert.equal(Math.round(zoomed.sh), 400)
 })
