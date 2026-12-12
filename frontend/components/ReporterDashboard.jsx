@@ -1530,7 +1530,16 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                                 {article.authorName && (
                                   <>
                                     <span>•</span>
-                                    <span>By {article.authorName}</span>
+                                    <span className="inline-flex items-center gap-1">
+                                      {(article.authorImage || activeUser?.profileImage) && (
+                                        <img
+                                          src={proxyImageUrl(article.authorImage || activeUser.profileImage)}
+                                          alt={article.authorName}
+                                          className="w-4 h-4 rounded-full object-cover border border-gray-200"
+                                        />
+                                      )}
+                                      <span>By {article.authorName}</span>
+                                    </span>
                                   </>
                                 )}
                                 {ytUrl && (

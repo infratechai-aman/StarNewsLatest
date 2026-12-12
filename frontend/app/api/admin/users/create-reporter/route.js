@@ -1,7 +1,8 @@
 import { getDb, getAuth } from '@/lib/firebaseAdmin';
-import { requireSuperAdmin } from '@/lib/auth';
+import { requireSuperAdmin, invalidateUserDocCache } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import { purgeCache } from '@/lib/cache';
+import { saveReporterCredential } from '@/lib/reporterCredentials';
 
 export const dynamic = 'force-dynamic';
 
@@ -89,12 +90,11 @@ export async function POST(request) {
             console.warn('Could not set custom user claim:', claimErr.message);
         }
 
-        // 4. Link back to reporter_applications document
+        // 4. Link back to reporter_applications document (credential stored encrypted below)
         const linkPayload = {
             accountCreated: true,
             accountId: userRecord.uid,
             accountEmail: cleanEmail,
-            tempPassword: password, // Track password so admin can view/copy directly from the card
             status: 'APPROVED',
             updatedAt: new Date().toISOString()
         };
@@ -122,7 +122,16 @@ export async function POST(request) {
             }
         }
 
-        // 5. Invalidate caches so 'All Reporters' and pending queues refresh immediately
+        // 5. Encrypt & persist latest reporter password on user doc + linked applications
+        await saveReporterCredential(db, {
+            userId: userRecord.uid,
+            email: cleanEmail,
+            password,
+            updatedBy: 'admin'
+        });
+        invalidateUserDocCache(userRecord.uid);
+
+        // 6. Invalidate caches so 'All Reporters' and pending queues refresh immediately
         purgeCache('admin_reporters_with_stats');
         purgeCache('admin_pending');
         purgeCache('admin_stats');

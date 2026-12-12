@@ -30,9 +30,21 @@ export async function GET(request, { params }) {
         // Increment views (optional, might want to debounce this or use a separate counter to avoid write hotspots)
         // await db.collection('news_articles').doc(id).update({ views: admin.firestore.FieldValue.increment(1) })
 
+        // Resolve latest authorImage if article doesn't have one stored yet
+        let resolvedAuthorImage = data.authorImage || ''
+        if (!resolvedAuthorImage && data.authorId) {
+            try {
+                const authorDoc = await withDeadline(db.collection('users').doc(data.authorId).get(), 1500)
+                if (authorDoc.exists && authorDoc.data()?.profileImage) {
+                    resolvedAuthorImage = authorDoc.data().profileImage
+                }
+            } catch { /* non-fatal */ }
+        }
+
         const res = NextResponse.json({
             id: doc.id,
-            ...data
+            ...data,
+            ...(resolvedAuthorImage ? { authorImage: resolvedAuthorImage } : {})
         })
         // Public, published articles are identical for everyone: let the CDN serve them for
         // 60 s (+60 s stale) instead of running this function + Firestore on every view.

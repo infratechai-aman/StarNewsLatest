@@ -115,6 +115,7 @@ export async function POST(request) {
             authorId: authResult.user.userId,
             authorEmail: authResult.user.email || '',
             authorName: authorName || authResult.user.name || '',
+            authorImage: authResult.user.profileImage || '',
             thumbnailUrl: resolvedThumb,
             thumbnails: thumbnails || (resolvedThumb ? [resolvedThumb] : []),
             featured: featured || false,

@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { identityToolkitUrl } from '@/lib/identityToolkit';
-import { getCurrentUser } from '@/lib/auth';
+import { getCurrentUser, invalidateUserDocCache } from '@/lib/auth';
 import { getAuth, getDb } from '@/lib/firebaseAdmin';
+import { saveReporterCredential, sanitizeUserForClient } from '@/lib/reporterCredentials';
 
 export const dynamic = 'force-dynamic';
 
@@ -85,20 +86,52 @@ export async function POST(request) {
             password: newPassword
         });
 
-        // If user had requirePasswordChange flag, clear it
+        // Check primary user doc and any email-matched fallback doc
         const userRef = db.collection('users').doc(user.userId);
-        const userDoc = await userRef.get();
+        let userDoc = await userRef.get();
+        let emailMatchedDocId = null;
 
-        if (userDoc.exists && userDoc.data().requirePasswordChange) {
-            await userRef.update({
+        if (!userDoc.exists && user.email) {
+            const emailSnap = await db.collection('users')
+                .where('email', '==', user.email.toLowerCase().trim())
+                .get();
+            if (!emailSnap.empty) {
+                userDoc = emailSnap.docs[0];
+                emailMatchedDocId = userDoc.id;
+            }
+        }
+
+        const existingData = userDoc.exists ? (userDoc.data() || {}) : {};
+        const effectiveRole = String(existingData.role || user.role || '').toLowerCase().trim();
+
+        // If user had requirePasswordChange flag, clear it
+        if (existingData.requirePasswordChange) {
+            await userRef.set({
                 requirePasswordChange: false,
                 updatedAt: new Date().toISOString()
-            });
+            }, { merge: true });
         }
+
+        // Sync reporter's updated password to admin credential vault (never stored for admins)
+        if (effectiveRole === 'reporter') {
+            try {
+                await saveReporterCredential(db, {
+                    userId: user.userId,
+                    alsoDocIds: emailMatchedDocId && emailMatchedDocId !== user.userId ? [emailMatchedDocId] : [],
+                    email: existingData.email || user.email || '',
+                    password: newPassword,
+                    updatedBy: 'reporter'
+                });
+            } catch (syncErr) {
+                console.warn('Non-fatal reporter password sync warning:', syncErr.message);
+            }
+        }
+
+        invalidateUserDocCache(user.userId);
 
         // Get fresh user data
         const updatedUserDoc = await userRef.get();
-        const userData = updatedUserDoc.exists ? updatedUserDoc.data() : {};
+        const userData = updatedUserDoc.exists ? updatedUserDoc.data() : existingData;
 
         // fix(P1-AUTH-02): Do NOT return a custom token.
         // Custom tokens cannot be verified by verifyIdToken() on the backend.
@@ -107,10 +140,10 @@ export async function POST(request) {
         // the existing token stored in localStorage.
         return NextResponse.json({
             message: 'Password changed successfully',
-            user: {
+            user: sanitizeUserForClient({
                 ...userData,
                 requirePasswordChange: false
-            }
+            })
         });
 
     } catch (error) {

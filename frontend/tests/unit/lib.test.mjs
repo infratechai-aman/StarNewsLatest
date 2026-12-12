@@ -53,6 +53,13 @@ import {
   isAllowedProfileImageUrl,
   computeProfileCropRect,
 } from '../../lib/imageCompress.js'
+import {
+  encryptSecretWithKey,
+  decryptSecretWithKey,
+  sanitizeUserForClient,
+  saveReporterCredential,
+  resolveReporterPassword,
+} from '../../lib/reporterCredentials.js'
 
 // ---------- YouTube ----------
 test('extractYouTubeId handles all common URL shapes', () => {
@@ -635,4 +642,129 @@ test('computeProfileCropRect centers cover frame and clamps pan offsets cleanly'
   })
   assert.equal(Math.round(zoomed.sw), 400)
   assert.equal(Math.round(zoomed.sh), 400)
+})
+
+// ---------- reporter credential vault ----------
+test('encryptSecretWithKey & decryptSecretWithKey round-trip and reject tampering', () => {
+  const keyA = Buffer.alloc(32, 0x1a)
+  const keyB = Buffer.alloc(32, 0x2b)
+  const enc = encryptSecretWithKey('Star#Test99!', keyA)
+
+  const parts = enc.split(':')
+  const tamperedCiphertext = `${parts[0]}:${parts[1]}:${parts[2]}:${parts[3][0] === 'A' ? 'B' : 'A'}${parts[3].slice(1)}`
+
+  assert.ok(enc.startsWith('v1:'))
+  assert.equal(enc.includes('Star#Test99!'), false)
+  assert.equal(decryptSecretWithKey(enc, keyA), 'Star#Test99!')
+  assert.equal(decryptSecretWithKey(enc, keyB), null)
+  assert.equal(decryptSecretWithKey(tamperedCiphertext, keyA), null)
+  assert.equal(decryptSecretWithKey('plaintext', keyA), null)
+})
+
+test('sanitizeUserForClient strips stored credential fields', () => {
+  const sanitized = sanitizeUserForClient({
+    id: 'rep_1',
+    name: 'Reporter Name',
+    email: 'rep@starnews.in',
+    encryptedPassword: 'v1:abc:def:ghi',
+    tempPassword: 'secret',
+    currentPassword: 'secret',
+    profileImage: '/api/file/123',
+  })
+  assert.equal(sanitized.id, 'rep_1')
+  assert.equal(sanitized.profileImage, '/api/file/123')
+  assert.equal('encryptedPassword' in sanitized, false)
+  assert.equal('tempPassword' in sanitized, false)
+  assert.equal('currentPassword' in sanitized, false)
+})
+
+test('saveReporterCredential & resolveReporterPassword sync admin and reporter password changes', async () => {
+  const stores = new Map()
+  const getCol = (name) => {
+    if (!stores.has(name)) stores.set(name, new Map())
+    return stores.get(name)
+  }
+  const makeSnap = (colMap, id) => ({
+    id,
+    exists: colMap.has(id),
+    data: () => colMap.get(id),
+    ref: makeRef(colMap, id),
+  })
+  const makeRef = (colMap, id) => ({
+    id,
+    get: async () => makeSnap(colMap, id),
+    create: async (val) => {
+      if (colMap.has(id)) throw new Error('ALREADY_EXISTS')
+      colMap.set(id, { ...val })
+    },
+    set: async (val, opts) => {
+      const prev = opts?.merge && colMap.has(id) ? colMap.get(id) : {}
+      colMap.set(id, { ...prev, ...val })
+    },
+  })
+  const mockDb = {
+    collection: (name) => {
+      const colMap = getCol(name)
+      return {
+        doc: (id) => makeRef(colMap, id),
+        where: (field, _op, value) => ({
+          get: async () => {
+            const docs = []
+            for (const [docId, docVal] of colMap.entries()) {
+              if (docVal[field] === value) {
+                docs.push(makeSnap(colMap, docId))
+              }
+            }
+            return { empty: docs.length === 0, docs }
+          },
+        }),
+      }
+    },
+  }
+
+  getCol('reporter_applications').set('app_1', {
+    accountId: 'rep_uid_1',
+    email: 'suhas@starnews.in',
+    tempPassword: 'OldInitPassword1',
+  })
+
+  // 1. Legacy fallback when no encrypted password exists yet
+  const legacyResolved = await resolveReporterPassword(
+    mockDb,
+    { id: 'rep_uid_1', email: 'suhas@starnews.in' },
+    getCol('reporter_applications').get('app_1')
+  )
+  assert.equal(legacyResolved.currentPassword, 'OldInitPassword1')
+  assert.equal(legacyResolved.passwordSource, 'initial')
+
+  // 2. Reporter changes their password -> overrides legacy & records reporter as source
+  await saveReporterCredential(mockDb, {
+    userId: 'rep_uid_1',
+    email: 'suhas@starnews.in',
+    password: 'ReporterNewPass#2026',
+    updatedBy: 'reporter',
+  })
+  const afterReporterChange = await resolveReporterPassword(
+    mockDb,
+    getCol('users').get('rep_uid_1'),
+    getCol('reporter_applications').get('app_1')
+  )
+  assert.equal(afterReporterChange.currentPassword, 'ReporterNewPass#2026')
+  assert.equal(afterReporterChange.passwordSource, 'reporter')
+  assert.equal(getCol('reporter_applications').get('app_1').tempPassword, null)
+
+  // 3. Admin resets reporter password -> updates vault & marks admin as source
+  await saveReporterCredential(mockDb, {
+    userId: 'rep_uid_1',
+    email: 'suhas@starnews.in',
+    password: 'AdminReset#9999',
+    updatedBy: 'admin',
+  })
+  const afterAdminReset = await resolveReporterPassword(
+    mockDb,
+    getCol('users').get('rep_uid_1'),
+    getCol('reporter_applications').get('app_1')
+  )
+  assert.equal(afterAdminReset.currentPassword, 'AdminReset#9999')
+  assert.equal(afterAdminReset.passwordSource, 'admin')
 })

@@ -173,6 +173,14 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
   const [showCardPasswords, setShowCardPasswords] = useState({})
   const [accountModalSuccess, setAccountModalSuccess] = useState(null)
 
+  // All Reporters: Password reveal & Reset Password modal state
+  const [showReporterPasswords, setShowReporterPasswords] = useState({})
+  const [resetPassModalReporter, setResetPassModalReporter] = useState(null)
+  const [resetPassValue, setResetPassValue] = useState('')
+  const [showResetPassInput, setShowResetPassInput] = useState(true)
+  const [resettingReporterPass, setResettingReporterPass] = useState(false)
+  const [resetPassSuccess, setResetPassSuccess] = useState(null)
+
   // Business Promotions State
   const [businessPromotions, setBusinessPromotions] = useState([])
   const [loadingPromotions, setLoadingPromotions] = useState(false)
@@ -861,6 +869,80 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
       }
     } catch (error) {
       toast({ title: 'Error', description: error.message, variant: 'destructive' })
+    }
+  }
+
+  // Toggle show/hide password in All Reporters list
+  const toggleReporterPassword = (reporterId) => {
+    setShowReporterPasswords(prev => ({
+      ...prev,
+      [reporterId]: !prev[reporterId]
+    }))
+  }
+
+  // Open Reset Password modal for an existing reporter
+  const openResetPasswordModal = (reporter) => {
+    setResetPassModalReporter(reporter)
+    setResetPassValue(generateRandomPassword())
+    setShowResetPassInput(true)
+    setResetPassSuccess(null)
+  }
+
+  // Submit Admin Reset Password for an existing reporter
+  const submitResetReporterPassword = async () => {
+    if (!resetPassModalReporter?.id) return
+    if (!resetPassValue || !resetPassValue.trim() || resetPassValue.length < 6) {
+      toast({ title: 'Password too short', description: 'Password must be at least 6 characters', variant: 'destructive' })
+      return
+    }
+
+    setResettingReporterPass(true)
+    try {
+      const res = await authenticatedFetch(`/api/admin/users/reporters/${resetPassModalReporter.id}/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ newPassword: resetPassValue })
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to reset reporter password')
+      }
+
+      const portalUrl = typeof window !== 'undefined' ? `${window.location.origin}/reporter` : '/reporter'
+      const savedPwd = data.currentPassword || resetPassValue
+      setResetPassSuccess({
+        name: resetPassModalReporter.name || 'Reporter',
+        email: resetPassModalReporter.email || '',
+        password: savedPwd,
+        loginUrl: portalUrl
+      })
+
+      setAllReporters(prev => prev.map(r => (
+        r.id === resetPassModalReporter.id
+          ? {
+              ...r,
+              currentPassword: savedPwd,
+              passwordSource: data.passwordSource || 'admin',
+              passwordUpdatedAt: data.passwordUpdatedAt || new Date().toISOString(),
+              passwordUpdatedBy: 'admin'
+            }
+          : r
+      )))
+      setShowReporterPasswords(prev => ({ ...prev, [resetPassModalReporter.id]: true }))
+
+      toast({
+        title: 'Password Reset Successfully!',
+        description: `Updated login password for ${resetPassModalReporter.name || resetPassModalReporter.email}`
+      })
+
+      await Promise.all([
+        loadAllReporters(true),
+        loadReporterApplications(true)
+      ])
+    } catch (err) {
+      toast({ title: 'Reset Error', description: err.message, variant: 'destructive' })
+    } finally {
+      setResettingReporterPass(false)
     }
   }
 
@@ -2532,7 +2614,11 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-gray-500">
                                       {(item.authorName || item.authorEmail) && (
                                         <span className="flex items-center gap-1.5 font-medium text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-100">
-                                          <User className="w-3.5 h-3.5 text-indigo-500" />
+                                          {item.authorImage ? (
+                                            <img src={getProxiedImageUrl(item.authorImage)} alt={item.authorName || 'Reporter'} className="w-4 h-4 rounded-full object-cover shrink-0 border border-indigo-200" />
+                                          ) : (
+                                            <User className="w-3.5 h-3.5 text-indigo-500" />
+                                          )}
                                           <span className="font-bold">{item.authorName || 'Reporter'}</span>
                                           {item.authorEmail && <span className="text-indigo-500 font-normal">({item.authorEmail})</span>}
                                         </span>
@@ -4305,8 +4391,8 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                   ) : (
                     <div className="space-y-3">
                       {allReporters.map((reporter) => (
-                        <div key={reporter.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border border-gray-100 rounded-xl hover:bg-gray-50 transition-colors bg-white gap-3">
-                          <div className="flex items-center gap-4">
+                        <div key={reporter.id} className="flex flex-col lg:flex-row lg:items-center justify-between p-4 border border-gray-100 rounded-xl hover:bg-gray-50 transition-colors bg-white gap-4">
+                          <div className="flex items-center gap-4 min-w-0">
                             {reporter.profileImage ? (
                               <img
                                 src={getProxiedImageUrl(reporter.profileImage)}
@@ -4318,10 +4404,10 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                                 {reporter.name?.charAt(0)?.toUpperCase() || 'R'}
                               </div>
                             )}
-                            <div>
+                            <div className="min-w-0">
                               <h4 className="font-bold text-gray-800">{reporter.name}</h4>
-                              <div className="flex items-center gap-2 mt-0.5">
-                                <p className="text-sm text-gray-500">{reporter.email}</p>
+                              <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                                <p className="text-sm text-gray-500 truncate">{reporter.email}</p>
                                 {reporter.phone && (
                                   <>
                                     <span className="text-gray-300">•</span>
@@ -4352,23 +4438,94 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                               )}
                             </div>
                           </div>
-                          <div className="flex items-center gap-4">
-                            <div className="flex items-center gap-3">
-                              <p className="text-xs text-gray-400 font-medium hidden sm:block">
-                                Joined: {new Date(reporter.createdAt).toLocaleDateString()}
-                              </p>
-                              <Badge className={reporter.status === 'active' ? 'bg-green-50 text-green-700 border-green-200' : 'bg-gray-50 text-gray-600 border-gray-200'}>
-                                {reporter.status}
-                              </Badge>
+
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-3 lg:shrink-0">
+                            {/* Current Password Pill */}
+                            <div className="bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2 flex items-center justify-between gap-3 min-w-[230px]">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-[10px] font-semibold uppercase text-gray-400 tracking-wider">Password</span>
+                                  {reporter.passwordSource === 'reporter' && (
+                                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">
+                                      Changed by Reporter
+                                    </span>
+                                  )}
+                                  {reporter.passwordSource === 'admin' && (
+                                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">
+                                      Set by Admin
+                                    </span>
+                                  )}
+                                  {reporter.passwordSource === 'initial' && (
+                                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-gray-200 text-gray-700">
+                                      Initial
+                                    </span>
+                                  )}
+                                </div>
+                                {reporter.currentPassword ? (
+                                  <span className="text-xs font-mono font-bold text-gray-900 select-all block mt-0.5">
+                                    {showReporterPasswords[reporter.id] ? reporter.currentPassword : '••••••••••••'}
+                                  </span>
+                                ) : (
+                                  <span className="text-[11px] font-medium text-gray-500 italic block mt-0.5">
+                                    Not recorded yet — click Reset
+                                  </span>
+                                )}
+                              </div>
+                              {reporter.currentPassword && (
+                                <div className="flex items-center gap-0.5 shrink-0">
+                                  <Button
+                                    type="button"
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-7 w-7 text-gray-500 hover:text-gray-800"
+                                    onClick={() => toggleReporterPassword(reporter.id)}
+                                    title={showReporterPasswords[reporter.id] ? 'Hide password' : 'Show password'}
+                                  >
+                                    {showReporterPasswords[reporter.id] ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-7 w-7 text-gray-500 hover:text-emerald-700"
+                                    onClick={() => copyToClipboard(reporter.currentPassword, `${reporter.name || 'Reporter'}'s password`)}
+                                    title="Copy password"
+                                  >
+                                    <Copy className="h-3.5 w-3.5" />
+                                  </Button>
+                                </div>
+                              )}
                             </div>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="text-red-600 hover:text-red-700 hover:bg-red-50 rounded-lg h-9 w-9"
-                              onClick={() => handleDeleteReporter(reporter.id, reporter.name)}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+
+                            <div className="flex items-center justify-between sm:justify-end gap-2.5">
+                              <div className="flex items-center gap-2.5">
+                                <p className="text-xs text-gray-400 font-medium hidden xl:block">
+                                  Joined: {new Date(reporter.createdAt).toLocaleDateString()}
+                                </p>
+                                <Badge className={reporter.status === 'active' ? 'bg-green-50 text-green-700 border-green-200' : 'bg-gray-50 text-gray-600 border-gray-200'}>
+                                  {reporter.status}
+                                </Badge>
+                              </div>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-9 rounded-lg border-blue-200 text-blue-700 hover:bg-blue-50 font-semibold text-xs gap-1.5 px-3"
+                                onClick={() => openResetPasswordModal(reporter)}
+                              >
+                                <Key className="h-3.5 w-3.5" /> Reset Password
+                              </Button>
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="text-red-600 hover:text-red-700 hover:bg-red-50 rounded-lg h-9 w-9"
+                                onClick={() => handleDeleteReporter(reporter.id, reporter.name)}
+                                title={`Delete ${reporter.name || 'reporter'}`}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
                           </div>
                         </div>
                       ))}
@@ -4558,6 +4715,156 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                             </span>
                           ) : (
                             accountModalApp?.accountCreated ? 'Update Account & Password' : 'Create Account & Approve'
+                          )}
+                        </Button>
+                      </DialogFooter>
+                    </div>
+                  )}
+                </DialogContent>
+              </Dialog>
+
+              {/* Reset Reporter Password Modal */}
+              <Dialog
+                open={Boolean(resetPassModalReporter)}
+                onOpenChange={(open) => {
+                  if (!open) {
+                    setResetPassModalReporter(null)
+                    setResetPassSuccess(null)
+                  }
+                }}
+              >
+                <DialogContent className="max-w-md p-0 overflow-hidden rounded-2xl border-0 shadow-2xl bg-white">
+                  <div className="bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 p-6 text-white">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-md flex items-center justify-center text-white">
+                        <Key className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <DialogTitle className="text-xl font-bold text-white">
+                          Reset Reporter Password
+                        </DialogTitle>
+                        <DialogDescription className="text-blue-100 text-xs mt-1">
+                          Updates login password immediately in Firebase Auth &amp; All Reporters.
+                        </DialogDescription>
+                      </div>
+                    </div>
+                  </div>
+
+                  {resetPassSuccess ? (
+                    <div className="p-6 space-y-4 bg-white">
+                      <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl space-y-3">
+                        <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm">
+                          <CheckCircle className="h-5 w-5 text-emerald-600" />
+                          <span>Password Reset Complete!</span>
+                        </div>
+                        <p className="text-xs text-gray-600">
+                          New password for <strong>{resetPassSuccess.name}</strong> is live immediately.
+                        </p>
+                        <div className="bg-white p-3 rounded-lg border border-emerald-100 space-y-1.5 font-mono text-xs">
+                          <div>
+                            <span className="text-gray-400 font-sans text-[10px] block uppercase">Login Email / ID</span>
+                            <span className="text-gray-900 select-all font-bold">{resetPassSuccess.email}</span>
+                          </div>
+                          <div>
+                            <span className="text-gray-400 font-sans text-[10px] block uppercase">New Password</span>
+                            <span className="text-emerald-700 select-all font-bold">{resetPassSuccess.password}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-2">
+                        <Button
+                          className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold gap-1.5 h-10"
+                          onClick={() => {
+                            const text = `✨ STAR NEWS - UPDATED REPORTER PASSWORD ✨\n\n👤 Name: ${resetPassSuccess.name}\n📧 Login ID/Email: ${resetPassSuccess.email}\n🔑 New Password: ${resetPassSuccess.password}\n🌐 Portal URL: ${resetPassSuccess.loginUrl}`
+                            navigator.clipboard.writeText(text)
+                            toast({ title: 'Copied!', description: 'Updated reporter login details copied to clipboard.' })
+                          }}
+                        >
+                          <Copy className="h-4 w-4" /> Copy Login Details
+                        </Button>
+                        <Button
+                          variant="outline"
+                          className="rounded-xl h-10 px-5"
+                          onClick={() => {
+                            setResetPassModalReporter(null)
+                            setResetPassSuccess(null)
+                          }}
+                        >
+                          Done
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-6 space-y-4 bg-white">
+                      {resetPassModalReporter && (
+                        <div className="p-3 bg-gray-50 rounded-xl border border-gray-100 text-xs text-gray-600 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="text-gray-400 block text-[10px] uppercase font-bold">Reporter</span>
+                            <span className="font-bold text-gray-900 text-sm block truncate">{resetPassModalReporter.name}</span>
+                            <span className="font-mono text-[11px] text-gray-500 block truncate">{resetPassModalReporter.email}</span>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs font-semibold text-gray-700">New Password * (Min 6 chars)</Label>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 text-[11px] text-blue-700 hover:text-blue-800 hover:bg-blue-50 px-2 font-bold"
+                            onClick={() => setResetPassValue(generateRandomPassword())}
+                          >
+                            ⚡ Auto-Generate
+                          </Button>
+                        </div>
+                        <div className="relative">
+                          <Input
+                            type={showResetPassInput ? 'text' : 'password'}
+                            value={resetPassValue}
+                            onChange={(e) => setResetPassValue(e.target.value)}
+                            placeholder="Enter new password"
+                            className="rounded-xl font-mono pr-10 text-xs"
+                          />
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 text-gray-400 hover:text-gray-700"
+                            onClick={() => setShowResetPassInput(!showResetPassInput)}
+                          >
+                            {showResetPassInput ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                          </Button>
+                        </div>
+                        <p className="text-[11px] text-gray-400">
+                          Minimum 6 characters required (8+ recommended). You can view or copy this password anytime in All Reporters.
+                        </p>
+                      </div>
+
+                      <DialogFooter className="pt-3 border-t flex items-center justify-end gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="rounded-xl"
+                          onClick={() => setResetPassModalReporter(null)}
+                          disabled={resettingReporterPass}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          type="button"
+                          className="bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold shadow-sm px-5"
+                          onClick={submitResetReporterPassword}
+                          disabled={resettingReporterPass || !resetPassValue || !resetPassValue.trim() || resetPassValue.length < 6}
+                        >
+                          {resettingReporterPass ? (
+                            <span className="flex items-center gap-1.5">
+                              <RefreshCw className="h-3.5 w-3.5 animate-spin" /> Resetting...
+                            </span>
+                          ) : (
+                            'Reset & Save Password'
                           )}
                         </Button>
                       </DialogFooter>
@@ -5961,8 +6268,12 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                                           <MapPin className="h-3 w-3" /> {article.city}
                                         </Badge>
                                       )}
-                                      <span className="text-xs font-semibold text-blue-700 bg-blue-50/80 px-2.5 py-1 rounded-md border border-blue-100 flex items-center gap-1">
-                                        <Users className="h-3 w-3" />
+                                      <span className="text-xs font-semibold text-blue-700 bg-blue-50/80 px-2.5 py-1 rounded-md border border-blue-100 flex items-center gap-1.5">
+                                        {article.authorImage ? (
+                                          <img src={getProxiedImageUrl(article.authorImage)} alt={article.authorName || 'Reporter'} className="w-4 h-4 rounded-full object-cover shrink-0 border border-blue-200" />
+                                        ) : (
+                                          <Users className="h-3 w-3" />
+                                        )}
                                         By: {article.authorName || 'Reporter'}
                                       </span>
                                       {ytUrl && (
@@ -6162,9 +6473,13 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                                         {article.approvalStatus?.toUpperCase() || 'PENDING'}
                                       </Badge>
 
-                                      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md flex items-center gap-1 ${article.enabled === false ? 'bg-gray-100 text-gray-500' : 'text-blue-700 bg-blue-50/80 border border-blue-100'
+                                      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md flex items-center gap-1.5 ${article.enabled === false ? 'bg-gray-100 text-gray-500' : 'text-blue-700 bg-blue-50/80 border border-blue-100'
                                         }`}>
-                                        <Users className="h-2.5 w-2.5" />
+                                        {article.authorImage ? (
+                                          <img src={getProxiedImageUrl(article.authorImage)} alt={article.authorName || 'Author'} className="w-3.5 h-3.5 rounded-full object-cover shrink-0 border border-blue-200" />
+                                        ) : (
+                                          <Users className="h-2.5 w-2.5" />
+                                        )}
                                         {article.authorName || 'Admin'}
                                       </span>
                                       {ytUrl && (

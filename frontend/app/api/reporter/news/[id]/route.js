@@ -127,6 +127,11 @@ export async function PUT(request, { params }) {
             if (inlineFb) updateData.facebookUrl = inlineFb;
         }
 
+        // Keep authorImage synced with reporter's latest profile picture when owner saves
+        if (isOwner && authResult.user.profileImage !== undefined) {
+            updateData.authorImage = authResult.user.profileImage || '';
+        }
+
         // Force pending on resave
         updateData.approvalStatus = 'pending';
         updateData.updatedAt = new Date().toISOString();

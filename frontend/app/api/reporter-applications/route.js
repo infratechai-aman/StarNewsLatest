@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { submitLimiter } from '@/lib/rateLimit';
 import { getDb, getAuth } from '@/lib/firebaseAdmin';
-import { requireSuperAdmin } from '@/lib/auth';
+import { requireSuperAdmin, invalidateUserDocCache } from '@/lib/auth';
 import { purgeCache } from '@/lib/cache';
+import { resolveReporterPassword, saveReporterCredential, sanitizeUserForClient } from '@/lib/reporterCredentials';
 
 export const dynamic = 'force-dynamic';
 
@@ -93,21 +94,27 @@ export async function GET(request) {
             }
         }
 
-        const applications = snapshot.docs.map(doc => {
-            const data = doc.data();
-            const em = (data.email || '').toLowerCase().trim();
-            const isCreated = Boolean(data.accountCreated || reporterEmails.has(em));
-            const linkedUser = userMap[em];
+        const applications = await Promise.all(
+            snapshot.docs.map(async (doc) => {
+                const data = doc.data();
+                const em = (data.email || '').toLowerCase().trim();
+                const isCreated = Boolean(data.accountCreated || reporterEmails.has(em));
+                const linkedUser = userMap[em];
+                const pwdMeta = await resolveReporterPassword(db, linkedUser, data);
 
-            return {
-                ...data,
-                id: doc.id,
-                accountCreated: isCreated,
-                accountId: data.accountId || linkedUser?.id || null,
-                accountEmail: data.accountEmail || (isCreated ? em : null),
-                tempPassword: data.tempPassword || null
-            };
-        });
+                return {
+                    ...sanitizeUserForClient(data),
+                    id: doc.id,
+                    accountCreated: isCreated,
+                    accountId: data.accountId || linkedUser?.id || null,
+                    accountEmail: data.accountEmail || (isCreated ? em : null),
+                    tempPassword: pwdMeta.currentPassword || null,
+                    passwordSource: pwdMeta.passwordSource,
+                    passwordUpdatedAt: pwdMeta.passwordUpdatedAt,
+                    passwordUpdatedBy: pwdMeta.passwordUpdatedBy
+                };
+            })
+        );
 
         // Ensure sorted by submittedAt descending
         applications.sort((a, b) => new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0));
@@ -236,11 +243,30 @@ export async function PUT(request) {
             updatedAt: new Date().toISOString()
         };
 
-        if (savedTempPassword) {
-            updatePayload.tempPassword = savedTempPassword;
+        await appRef.set(updatePayload, { merge: true });
+
+        if ((status === 'APPROVED' || createAccount) && password && password.length >= 6 && accountId) {
+            await saveReporterCredential(db, {
+                userId: accountId,
+                email: appEmail,
+                password,
+                updatedBy: 'admin'
+            });
+            invalidateUserDocCache(accountId);
         }
 
-        await appRef.set(updatePayload, { merge: true });
+        // Resolve latest password if not freshly supplied in this request
+        if (!savedTempPassword) {
+            const linkedSnap = accountId
+                ? await db.collection('users').doc(accountId).get().catch(() => null)
+                : null;
+            const resolved = await resolveReporterPassword(
+                db,
+                linkedSnap?.exists ? linkedSnap.data() : null,
+                appData
+            );
+            savedTempPassword = resolved.currentPassword;
+        }
 
         // Purge caches
         purgeCache('admin_pending');

@@ -126,8 +126,38 @@ async function handleProfileUpdate(request) {
             }, { merge: true })
         }
 
+        // Propagate updated profile picture to the reporter/admin's existing articles
+        try {
+            const authorIds = Array.from(new Set([user.userId, resolvedDoc?.id].filter(Boolean)))
+            const articleSnapshots = await Promise.all(
+                authorIds.map((aid) => db.collection('news_articles').where('authorId', '==', aid).get())
+            )
+            const articleRefs = []
+            const seenIds = new Set()
+            for (const snap of articleSnapshots) {
+                for (const doc of snap.docs) {
+                    if (!seenIds.has(doc.id)) {
+                        seenIds.add(doc.id)
+                        articleRefs.push(doc.ref)
+                    }
+                }
+            }
+            for (let i = 0; i < articleRefs.length; i += 450) {
+                const batch = db.batch()
+                for (const ref of articleRefs.slice(i, i + 450)) {
+                    batch.update(ref, { authorImage: cleanImage })
+                }
+                await batch.commit()
+            }
+        } catch (syncError) {
+            console.warn('Non-fatal authorImage backfill warning:', syncError.message)
+        }
+
         invalidateUserDocCache(user.userId)
         purgeCache('admin_reporters_with_stats')
+        purgeCache('news_')
+        purgeCache('admin_news_list_')
+        purgeCache('admin_pending')
 
         const updatedDoc = await userRef.get()
         return NextResponse.json(formatUserProfile(updatedDoc, user), {

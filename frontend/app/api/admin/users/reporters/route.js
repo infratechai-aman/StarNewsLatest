@@ -2,6 +2,7 @@ import { getDb } from '@/lib/firebaseAdmin';
 import { requireSuperAdmin } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import { getCache, setCache } from '@/lib/cache';
+import { resolveReporterPassword, sanitizeUserForClient } from '@/lib/reporterCredentials';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,17 +43,16 @@ export async function GET(request) {
             ...doc.data()
         }));
 
-        // 2. Fetch all news articles submitted by reporters (single query, aggregate in-memory)
-        // This is more efficient than N separate per-reporter queries.
-        let newsSnapshot;
-        try {
-            newsSnapshot = await db.collection('news_articles')
+        // 2. Fetch reporter articles & reporter applications in parallel for stats and initial password fallback
+        const [newsSnapshot, appsSnapshot] = await Promise.all([
+            db.collection('news_articles')
                 .where('approvalStatus', 'in', ['pending', 'approved', 'rejected'])
-                .get();
-        } catch {
-            // If query fails (e.g. index not ready), fall back to full collection scan
-            newsSnapshot = await db.collection('news_articles').get();
-        }
+                .get()
+                .catch(() => db.collection('news_articles').get()),
+            db.collection('reporter_applications')
+                .get()
+                .catch(() => ({ docs: [] }))
+        ]);
 
         // Build per-authorId stats map
         const statsMap = {};
@@ -70,11 +70,32 @@ export async function GET(request) {
             else statsMap[authorId].pending++;
         }
 
-        // 3. Merge stats into reporter records
-        const reportersWithStats = reporters.map(r => ({
-            ...r,
-            stats: statsMap[r.id] || { total: 0, published: 0, pending: 0, rejected: 0 }
-        }));
+        // Build lookup maps for reporter_applications (legacy initial tempPassword fallback)
+        const appByAccountId = {};
+        const appByEmail = {};
+        for (const aDoc of appsSnapshot.docs) {
+            const aData = aDoc.data() || {};
+            if (aData.accountId) appByAccountId[aData.accountId] = aData;
+            if (aData.email) appByEmail[String(aData.email).toLowerCase().trim()] = aData;
+        }
+
+        // 3. Merge stats and decrypted live credentials for Super Admin view
+        const reportersWithStats = await Promise.all(
+            reporters.map(async (r) => {
+                const emailKey = String(r.email || '').toLowerCase().trim();
+                const matchedApp = appByAccountId[r.id] || (emailKey ? appByEmail[emailKey] : null) || null;
+                const pwdMeta = await resolveReporterPassword(db, r, matchedApp);
+
+                return {
+                    ...sanitizeUserForClient(r),
+                    currentPassword: pwdMeta.currentPassword,
+                    passwordSource: pwdMeta.passwordSource,
+                    passwordUpdatedAt: pwdMeta.passwordUpdatedAt,
+                    passwordUpdatedBy: pwdMeta.passwordUpdatedBy,
+                    stats: statsMap[r.id] || { total: 0, published: 0, pending: 0, rejected: 0 }
+                };
+            })
+        );
 
         const result = { reporters: reportersWithStats };
         setCache(CACHE_KEY, result, 5 * 60 * 1000); // 5-min TTL

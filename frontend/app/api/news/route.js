@@ -245,6 +245,7 @@ export async function POST(request) {
             metaDescription: localized.metaDescription,
             authorId: user.userId,
             authorName: user.name || user.email, // Denormalized
+            authorImage: user.profileImage || '',
             approvalStatus,
             active: true,
             featured: false,

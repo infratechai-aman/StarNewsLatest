@@ -35,6 +35,27 @@ const fallbackToPlaceholder = (e) => {
   }
 }
 
+function AuthorAvatar({ image, name, sizeClass = 'w-8 h-8 text-sm' }) {
+  const [failed, setFailed] = useState(false)
+  const initial = (name === 'Pune Majha News' ? 'StarNews Admin' : name || 'S').charAt(0).toUpperCase()
+  if (image && !failed) {
+    return (
+      /* eslint-disable-next-line @next/next/no-img-element */
+      <img
+        src={proxyImageUrl(image)}
+        alt={name || 'Author'}
+        onError={() => setFailed(true)}
+        className={`${sizeClass} rounded-full object-cover border border-gray-200 shadow-xs shrink-0`}
+      />
+    )
+  }
+  return (
+    <div className={`${sizeClass} rounded-full bg-red-600 flex items-center justify-center text-white font-black shadow-sm shrink-0`}>
+      {initial}
+    </div>
+  )
+}
+
 /**
  * SECURITY: Sanitize HTML content to prevent XSS attacks.
  * Only allows safe formatting tags — strips all scripts, event handlers, and dangerous attributes.
@@ -476,12 +497,11 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
             <div className="flex flex-wrap items-center gap-3 sm:gap-5 text-[11px] font-bold text-gray-500 min-w-0">
               {(article.authorName || article.author?.name) && (
                 <div className="flex items-center gap-2 shrink-0">
-                  <div className="w-8 h-8 rounded-full bg-red-600 flex items-center justify-center text-white font-black text-sm shrink-0">
-                    {(() => {
-                      const name = article.authorName || article.author?.name
-                      return (name === 'Pune Majha News' ? 'StarNews Admin' : name)?.charAt(0)
-                    })()}
-                  </div>
+                  <AuthorAvatar
+                    image={activeArticle?.authorImage || activeArticle?.author?.profileImage || article?.authorImage}
+                    name={article.authorName || article.author?.name}
+                    sizeClass="w-8 h-8 text-sm"
+                  />
                   <div className="flex items-center gap-1">
                     <span className="text-gray-900 text-xs font-bold">
                       {(article.authorName || article.author?.name) === 'Pune Majha News' ? 'StarNews Admin' : (article.authorName || article.author?.name)}
@@ -725,9 +745,11 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
           {/* Author Box */}
           <div className="bg-gray-50 rounded-2xl p-4 sm:p-6 border border-gray-100 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sm:gap-6 my-6 sm:my-8 w-full min-w-0 overflow-hidden">
             <div className="flex items-center gap-4 min-w-0">
-              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-red-600 flex items-center justify-center text-white font-black text-xl sm:text-2xl shadow-sm shrink-0">
-                {(authorDisplayName(activeArticle) || 'S').charAt(0).toUpperCase()}
-              </div>
+              <AuthorAvatar
+                image={activeArticle?.authorImage || activeArticle?.author?.profileImage || article?.authorImage}
+                name={authorDisplayName(activeArticle)}
+                sizeClass="w-14 h-14 sm:w-16 sm:h-16 text-xl sm:text-2xl"
+              />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <h4 className="font-bold text-gray-900 text-base sm:text-lg truncate">{authorDisplayName(activeArticle)}</h4>
