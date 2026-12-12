@@ -261,3 +261,50 @@ export function hydrateInlineMediaLinks(html, options = {}) {
     .replace(/(<div class="yt-embed-player"><iframe src="https:\/\/www\.youtube-nocookie\.com\/embed\/([A-Za-z0-9_-]{11})[^"]*"[^>]*><\/iframe><\/div>)((?:\s|<p>(?:\s|<br\s*\/?>|&nbsp;)*<\/p>|<figure[^>]*>\s*<\/figure>)*)<div class="yt-embed-player"><iframe src="https:\/\/www\.youtube-nocookie\.com\/embed\/\2[^"]*"[^>]*><\/iframe><\/div>/g, '$1$3')
     .replace(/(<div class="fb-embed-player[^"]*"><iframe src="([^"]+)"[^>]*><\/iframe><\/div>)((?:\s|<p>(?:\s|<br\s*\/?>|&nbsp;)*<\/p>|<figure[^>]*>\s*<\/figure>)*)<div class="fb-embed-player[^"]*"><iframe src="\2"[^>]*><\/iframe><\/div>/g, '$1$3')
 }
+
+/**
+ * Resolves unique in-body gallery images for an article detail page.
+ * When a video takes the top hero slot (`hasTopVideo`), `mainImage` (or a single
+ * card-thumbnail fallback if `mainImage` is empty) is included once without duplicating
+ * a distinct card `thumbnailUrl` alongside `mainImage`.
+ */
+export function resolveArticleBodyGallery(article, hasTopVideo = false) {
+  if (!article || typeof article !== 'object') return []
+
+  const rawGallery = Array.isArray(article.galleryImages) ? article.galleryImages : []
+  const rawThumbs = Array.isArray(article.thumbnails) ? article.thumbnails : []
+  const rawImages = Array.isArray(article.images) ? article.images : []
+  const mainImg = typeof article.mainImage === 'string' ? article.mainImage : ''
+  const thumbImg = typeof article.thumbnailUrl === 'string' ? article.thumbnailUrl : ''
+  const heroImage =
+    mainImg ||
+    thumbImg ||
+    rawThumbs[0] ||
+    rawImages.find((u) => typeof u === 'string' && u && !u.includes('transparent.gif')) ||
+    ''
+
+  // Treat a single-item `thumbnails[]` equal to `thumbnailUrl` as the feed-card cover only,
+  // not as an extra body image when `mainImage` is already displayed.
+  const extraThumbs =
+    rawThumbs.length > 1
+      ? (mainImg ? rawThumbs.filter((t) => t !== thumbImg) : rawThumbs)
+      : (rawThumbs.length === 1 && rawThumbs[0] !== thumbImg ? rawThumbs : [])
+
+  const videoBodyPrimary = hasTopVideo ? (mainImg || thumbImg || rawThumbs[0] || '') : ''
+
+  const candidateImgs = [
+    ...(videoBodyPrimary ? [videoBodyPrimary] : []),
+    ...rawGallery,
+    ...extraThumbs,
+    ...rawImages,
+  ]
+
+  return candidateImgs.filter(
+    (img, i, arr) =>
+      img &&
+      typeof img === 'string' &&
+      !img.includes('transparent.gif') &&
+      (hasTopVideo || img !== heroImage) &&
+      arr.indexOf(img) === i
+  )
+}

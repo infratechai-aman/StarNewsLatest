@@ -334,7 +334,7 @@ const ReporterDashboard = ({ user, onLogout }) => {
         videoUrl: resolvedYtUrl,
         facebookUrl: resolvedFbUrl,
         thumbnailUrl: resolvedThumb,
-        thumbnails: editingNewsItem?.thumbnails && !thumbnailUrl ? editingNewsItem.thumbnails : (resolvedThumb ? [resolvedThumb] : []),
+        thumbnails: (editingNewsItem?.thumbnails?.length > 1 && !thumbnailUrl) ? editingNewsItem.thumbnails : (resolvedThumb ? [resolvedThumb] : []),
         metaDescription: localized.metaDescription,
         tags: newsFormData.tags ? newsFormData.tags.split(',').map(t => t.trim()).filter(Boolean) : [],
         featured: newsFormData.featured,
@@ -1102,7 +1102,7 @@ const ReporterDashboard = ({ user, onLogout }) => {
                   {/* Thumbnail Image */}
                   <div className="space-y-2">
                     <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block">
-                      Thumbnail Image
+                      Card Thumbnail Image <span className="text-[11px] font-medium normal-case text-gray-400">(Optional — auto-uses Main Image)</span>
                     </label>
                     <div className="flex gap-2">
                       <input

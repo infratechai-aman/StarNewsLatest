@@ -33,6 +33,7 @@ import {
   isDirectImageUrl,
   extractStandaloneYoutubeId,
   hydrateInlineMediaLinks,
+  resolveArticleBodyGallery,
 } from '../../lib/articleMedia.js'
 import {
   normalizeAdSenseClientId,
@@ -528,4 +529,47 @@ test('next.config.js CSP allows Cloudflare Web Analytics beacon without blocking
   assert.ok(scriptSrc.includes('https://pagead2.googlesyndication.com'))
   assert.ok(connectSrc.includes('https://cloudflareinsights.com'))
   assert.ok(connectSrc.includes('https://static.cloudflareinsights.com'))
+})
+
+test('resolveArticleBodyGallery avoids duplicating card thumbnail alongside mainImage on video articles', () => {
+  assert.deepEqual(
+    resolveArticleBodyGallery({
+      mainImage: '/api/file/main123',
+      thumbnailUrl: '/api/file/thumb456',
+      thumbnails: ['/api/file/thumb456'],
+      galleryImages: [],
+      images: null,
+    }, true),
+    ['/api/file/main123']
+  )
+
+  assert.deepEqual(
+    resolveArticleBodyGallery({
+      mainImage: '',
+      thumbnailUrl: '/api/file/thumb456',
+      thumbnails: ['/api/file/thumb456'],
+      galleryImages: [],
+    }, true),
+    ['/api/file/thumb456']
+  )
+
+  assert.deepEqual(
+    resolveArticleBodyGallery({
+      mainImage: '/api/file/main123',
+      thumbnailUrl: '/api/file/thumb456',
+      thumbnails: ['/api/file/thumb456'],
+      galleryImages: ['/api/file/second789'],
+    }, true),
+    ['/api/file/main123', '/api/file/second789']
+  )
+
+  assert.deepEqual(
+    resolveArticleBodyGallery({
+      mainImage: '/api/file/main123',
+      thumbnailUrl: '/api/file/thumb456',
+      thumbnails: ['/api/file/thumb456'],
+      galleryImages: ['/api/file/second789'],
+    }, false),
+    ['/api/file/second789']
+  )
 })

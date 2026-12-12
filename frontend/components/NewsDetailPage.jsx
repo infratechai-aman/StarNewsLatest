@@ -15,7 +15,7 @@ import { formatArticleHtml, stripMarkdown, repairGluedText } from '@/lib/article
 import { proxyImageUrl } from '@/lib/imageProxy'
 import { extractYouTubeId } from '@/lib/youtube'
 import { getFacebookEmbedUrl } from '@/lib/facebook'
-import { hydrateInlineMediaLinks } from '@/lib/articleMedia'
+import { hydrateInlineMediaLinks, resolveArticleBodyGallery } from '@/lib/articleMedia'
 import { isAdSenseSlotActive } from '@/lib/adsense'
 import AdSenseUnit, { useAdSenseSettings } from './AdSenseUnit'
 import { translateToTarget } from '@/lib/translation'
@@ -598,31 +598,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
           <div className={`text-gray-800 leading-relaxed space-y-4 pb-6 break-words [overflow-wrap:anywhere] article-prose-content w-full min-w-0 ${fontSizeLevel === 'sm' ? 'text-sm sm:text-base' : fontSizeLevel === 'lg' ? 'text-lg sm:text-xl' : 'text-base sm:text-lg'
             }`}>
             {(() => {
-              const rawGallery = Array.isArray(activeArticle.galleryImages) ? activeArticle.galleryImages : []
-              const rawThumbs = Array.isArray(activeArticle.thumbnails) ? activeArticle.thumbnails : []
-              const rawImages = Array.isArray(activeArticle.images) ? activeArticle.images : []
-
-              // Include thumbnails when uploaded as gallery (2+ items or distinct from card thumbnail) or when video takes the top slot
-              const extraThumbs = (hasTopVideo || rawThumbs.length > 1 || (rawThumbs.length === 1 && rawThumbs[0] !== activeArticle.thumbnailUrl))
-                ? rawThumbs
-                : []
-
-              // If a YouTube or Facebook video occupies the top hero slot, keep mainImage visible inside the article body
-              const candidateImgs = [
-                ...(hasTopVideo && activeArticle.mainImage ? [activeArticle.mainImage] : []),
-                ...rawGallery,
-                ...extraThumbs,
-                ...rawImages,
-              ]
-
-              const galleryImgs = candidateImgs.filter(
-                (img, i, arr) =>
-                  img &&
-                  typeof img === 'string' &&
-                  !img.includes('transparent.gif') &&
-                  (hasTopVideo || img !== activeArticle.mainImage) &&
-                  arr.indexOf(img) === i
-              )
+              const galleryImgs = resolveArticleBodyGallery(activeArticle, hasTopVideo)
 
               if (galleryImgs.length === 0) {
                 const bodyParts = content ? content.split(/(<\/p>)/i) : ['']
