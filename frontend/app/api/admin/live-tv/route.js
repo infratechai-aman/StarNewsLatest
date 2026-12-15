@@ -2,6 +2,8 @@ import { getDb } from '@/lib/firebaseAdmin';
 import { requireSuperAdmin } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import { purgeCache } from '@/lib/cache';
+import { validateAdminLiveTvPayload } from '@/lib/liveTv';
+import { withDeadline } from '@/lib/deadline';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +16,7 @@ export async function GET(request) {
         if (authResult.error) {
             return NextResponse.json({ error: authResult.error }, { status: authResult.status });
         }
-        const doc = await db.collection('settings').doc('live_tv_config').get();
+        const doc = await withDeadline(db.collection('settings').doc('live_tv_config').get(), 6000);
 
         if (!doc.exists) {
             return NextResponse.json({
@@ -43,46 +45,13 @@ export async function PUT(request) {
         if (authResult.error) {
             return NextResponse.json({ error: authResult.error }, { status: authResult.status });
         }
-        const body = await request.json();
-
-        // Validate stream limits
-        if (body.streams && body.streams.length > 100) {
-            return NextResponse.json({ error: 'Maximum 100 streams allowed' }, { status: 400 });
+        const body = await request.json().catch(() => null);
+        const { error: validationError, config } = validateAdminLiveTvPayload(body);
+        if (validationError) {
+            return NextResponse.json({ error: validationError }, { status: 400 });
         }
 
-        // Validate each stream URL is a valid YouTube URL or 11-character video ID
-        const youtubeRegex = /^(https?:\/\/)?(www\.)?(youtube\.com|youtu\.be)\/.+$/;
-        const idRegex = /^[a-zA-Z0-9_-]{11}$/;
-        for (const stream of (body.streams || [])) {
-            if (stream.title && stream.title.length > 150) {
-                return NextResponse.json({ error: 'Stream title must be under 150 characters' }, { status: 400 });
-            }
-            if (stream.url && !youtubeRegex.test(stream.url.trim()) && !idRegex.test(stream.url.trim())) {
-                return NextResponse.json({ error: `Invalid YouTube URL or ID: "${stream.url}". Only YouTube URLs or video IDs are supported.` }, { status: 400 });
-            }
-        }
-
-        // Validate the config structure
-        const config = {
-            enabled: body.enabled !== false,
-            streams: (body.streams || []).map(stream => ({
-                id: stream.id || crypto.randomUUID(),
-                title: stream.title || 'Untitled Stream',
-                channelName: stream.channelName || stream.title || 'Live Channel',
-                category: stream.category || 'news',
-                url: stream.url || '',
-                isLive: stream.isLive !== false,
-                isActive: stream.isActive !== false,
-                viewers: stream.viewers || '10K',
-                description: stream.description || '',
-                order: stream.order || 0,
-                addedAt: stream.addedAt || new Date().toISOString()
-            })),
-            primaryStreamId: body.primaryStreamId || null,
-            updatedAt: new Date().toISOString()
-        };
-
-        await db.collection('settings').doc('live_tv_config').set(config, { merge: false });
+        await withDeadline(db.collection('settings').doc('live_tv_config').set(config, { merge: false }), 6000);
 
         // Invalidate public live TV cache
         purgeCache('live_tv');

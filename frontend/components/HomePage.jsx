@@ -28,6 +28,7 @@ import { Store, ChevronRight } from 'lucide-react'
 import WeatherWidget from './WeatherWidget'
 import ReporterApplicationModal from './ReporterApplicationModal'
 import LazyYouTube from './LazyYouTube'
+import { extractYouTubeId } from '@/lib/youtube'
 import FittedNewsImage from './FittedNewsImage'
 import AdSenseUnit, { useAdSenseSettings } from './AdSenseUnit'
 import { isAdSenseSlotActive } from '@/lib/adsense'
@@ -455,6 +456,29 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
   // Promotion popup state
   const [promotionOpen, setPromotionOpen] = useState(false)
   const [isReporterModalOpen, setIsReporterModalOpen] = useState(false)
+  const [homeLiveTv, setHomeLiveTv] = useState({ loaded: false, enabled: false, stream: null, videoId: null })
+
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/live-tv', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled) return
+        const streams = Array.isArray(data?.streams) ? data.streams : []
+        const primary = streams.find((s) => s.id === data?.primaryStreamId) || streams[0] || null
+        const videoId = data?.enabled && primary ? extractYouTubeId(primary.url) : null
+        setHomeLiveTv({
+          loaded: true,
+          enabled: Boolean(data?.enabled && videoId),
+          stream: primary,
+          videoId,
+        })
+      })
+      .catch(() => {
+        if (!cancelled) setHomeLiveTv({ loaded: true, enabled: false, stream: null, videoId: null })
+      })
+    return () => { cancelled = true }
+  }, [])
 
   // -- STATE LIFTING: Use props if available, otherwise fallback to local (though page.js always passes them now) --
   const mainNewsBoxes = newsData?.mainNewsBoxes || []
@@ -1476,22 +1500,47 @@ const HomePage = ({ setCurrentView, setSelectedArticle, newsData, setNewsData })
               </h2>
               <button onClick={() => setCurrentView('live-tv')} className="text-red-600 text-[11px] font-black uppercase tracking-wider hover:underline flex items-center gap-1 bg-red-50 px-2.5 py-1 rounded-full">{t('watchNow') || 'Watch Now'} <ChevronRight className="w-3.5 h-3.5" /></button>
             </div>
-            <div
-              className="block relative aspect-video bg-gray-900 overflow-hidden group cursor-pointer rounded-lg shadow-sm"
-            >
-              <LazyYouTube videoId="GFjuqQmfVIU" title="StarNews Live" />
-              <div className="absolute top-3 left-3 bg-red-600 text-white text-[10px] font-black px-2 py-0.5 uppercase rounded flex items-center gap-1.5 shadow-md pointer-events-none">
-                <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
-                {t('live') || 'LIVE'}
+            {homeLiveTv.enabled && homeLiveTv.videoId ? (
+              <>
+                <div className="block relative aspect-video bg-gray-900 overflow-hidden group cursor-pointer rounded-lg shadow-sm">
+                  <LazyYouTube videoId={homeLiveTv.videoId} title={homeLiveTv.stream?.title || 'StarNews Live'} />
+                  {homeLiveTv.stream?.isLive !== false && (
+                    <div className="absolute top-3 left-3 bg-red-600 text-white text-[10px] font-black px-2 py-0.5 uppercase rounded flex items-center gap-1.5 shadow-md pointer-events-none">
+                      <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+                      {t('live') || 'LIVE'}
+                    </div>
+                  )}
+                </div>
+                <div className="mt-3 flex items-center gap-2">
+                  <span className="w-3 h-3 rounded-full bg-red-600 shrink-0"></span>
+                  <div className="min-w-0">
+                    <h3 className="font-black text-gray-900 leading-none truncate">
+                      {homeLiveTv.stream?.channelName || homeLiveTv.stream?.title || 'StarNews Live'}
+                    </h3>
+                    <p className="text-[11px] text-gray-500 font-medium mt-1 truncate">
+                      {homeLiveTv.stream?.description || t('realNewsRealTime') || 'Real News. Real Time.'}
+                    </p>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div
+                onClick={() => setCurrentView('live-tv')}
+                className="block relative aspect-video bg-gradient-to-br from-slate-900 via-gray-900 to-black overflow-hidden rounded-lg shadow-sm border border-gray-800 cursor-pointer group"
+              >
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-4 text-white space-y-2">
+                  <span className="w-10 h-10 rounded-full bg-white/10 border border-white/15 flex items-center justify-center">
+                    <Play className="w-4 h-4 text-red-400" />
+                  </span>
+                  <p className="text-xs font-bold tracking-wide text-gray-200">
+                    {homeLiveTv.loaded ? 'Live Broadcast Currently Offline' : 'Checking Live Stream...'}
+                  </p>
+                  <p className="text-[11px] text-gray-400">
+                    Admin-configured broadcasts will play here when live.
+                  </p>
+                </div>
               </div>
-            </div>
-            <div className="mt-3 flex items-center gap-2">
-              <span className="w-3 h-3 rounded-full bg-red-600"></span>
-              <div>
-                <h3 className="font-black text-gray-900 leading-none">StarNews Live</h3>
-                <p className="text-[11px] text-gray-500 font-medium mt-1">{t('realNewsRealTime') || 'Real News. Real Time.'}</p>
-              </div>
-            </div>
+            )}
           </div>
         </div>
       </section>

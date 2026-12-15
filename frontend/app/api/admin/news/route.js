@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server';
 import { localizeArticleFields, getMaxLocalizedLength } from '@/lib/translation';
 import { resolveFacebookShareUrl } from '@/lib/facebook';
 import { purgeCache, getCache, setCache } from '@/lib/cache';
+import { resolveAuthorImageForArticle, attachAuthorImagesToArticles } from '@/lib/authorProfile';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,10 +44,12 @@ export async function GET(request) {
             .limit(limit)
             .get();
 
-        const news = snapshot.docs.map(doc => ({
+        const rawNews = snapshot.docs.map(doc => ({
             ...doc.data(),
             id: doc.id
         }));
+
+        const news = await attachAuthorImagesToArticles(db, rawNews);
 
         setCache(cacheKey, news, 2 * 60 * 1000); // 2-minute TTL
         return NextResponse.json(news, {
@@ -92,6 +95,13 @@ export async function POST(request) {
             facebookUrl ? resolveFacebookShareUrl(facebookUrl).then(u => u || '') : Promise.resolve(''),
         ]);
 
+        const effectiveAuthorName = authorName || 'Admin';
+        const resolvedAuthorImage = await resolveAuthorImageForArticle(db, {
+            authorId: authResult.user.userId,
+            authorEmail: authResult.user.email || '',
+            authorName: effectiveAuthorName,
+        });
+
         const newArticle = {
             title: localized.title,
             content: localized.content,
@@ -112,8 +122,8 @@ export async function POST(request) {
             ...(featured ? { featuredAt: new Date().toISOString() } : {}),
             showOnHome: showOnHome !== false,
             authorId: authResult.user.userId,
-            authorName: authorName || 'Admin',
-            authorImage: authResult.user.profileImage || '',
+            authorName: effectiveAuthorName,
+            authorImage: resolvedAuthorImage,
             approvalStatus: 'approved',
             active: true,
             views: 0,

@@ -4,6 +4,8 @@ import { getDb } from '@/lib/firebaseAdmin'
 import { getCurrentUser, hasRole, ROLES, isSuperAdmin } from '@/lib/auth'
 import { localizeArticleFields } from '@/lib/translation'
 import { resolveFacebookShareUrl } from '@/lib/facebook'
+import { resolveAuthorImageForArticle } from '@/lib/authorProfile'
+import { purgeCache } from '@/lib/cache'
 
 export async function GET(request, { params }) {
     const db = getDb();
@@ -30,21 +32,13 @@ export async function GET(request, { params }) {
         // Increment views (optional, might want to debounce this or use a separate counter to avoid write hotspots)
         // await db.collection('news_articles').doc(id).update({ views: admin.firestore.FieldValue.increment(1) })
 
-        // Resolve latest authorImage if article doesn't have one stored yet
-        let resolvedAuthorImage = data.authorImage || ''
-        if (!resolvedAuthorImage && data.authorId) {
-            try {
-                const authorDoc = await withDeadline(db.collection('users').doc(data.authorId).get(), 1500)
-                if (authorDoc.exists && authorDoc.data()?.profileImage) {
-                    resolvedAuthorImage = authorDoc.data().profileImage
-                }
-            } catch { /* non-fatal */ }
-        }
+        // Resolve authoritative authorImage (never attribute Admin avatar to reporter bylines)
+        const resolvedAuthorImage = await resolveAuthorImageForArticle(db, data)
 
         const res = NextResponse.json({
             id: doc.id,
             ...data,
-            ...(resolvedAuthorImage ? { authorImage: resolvedAuthorImage } : {})
+            authorImage: resolvedAuthorImage
         })
         // Public, published articles are identical for everyone: let the CDN serve them for
         // 60 s (+60 s stale) instead of running this function + Firestore on every view.
@@ -124,10 +118,21 @@ export async function PUT(request, { params }) {
             }
         }
 
+        if (body.authorName !== undefined) {
+            updateData.authorImage = await resolveAuthorImageForArticle(db, {
+                authorId: currentData.authorId || user.userId,
+                authorEmail: currentData.authorEmail || user.email,
+                authorName: body.authorName,
+                authorImage: currentData.authorImage || '',
+            })
+        }
+
         delete updateData.id // Don't update ID
         delete updateData.createdAt // Don't update createdAt
 
         await docRef.update(updateData)
+        purgeCache('news_')
+        purgeCache('admin_news_list_')
 
         return NextResponse.json({
             id,

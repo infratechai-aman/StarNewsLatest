@@ -5,6 +5,7 @@ import { getCurrentUser, hasRole, ROLES } from '@/lib/auth'
 import { localizeArticleFields, getMaxLocalizedLength } from '@/lib/translation'
 import { resolveFacebookShareUrl } from '@/lib/facebook'
 import { getCache, setCache, purgeCache } from '@/lib/cache'
+import { resolveAuthorImageForArticle, attachAuthorImagesToArticles } from '@/lib/authorProfile'
 
 export async function GET(request) {
     const db = getDb();
@@ -113,9 +114,10 @@ export async function GET(request) {
 
                 let tempDocs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
                 tempDocs.sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt));
-                
+
                 const fallbackHasMore = tempDocs.length > limit;
-                const fallbackArticles = fallbackHasMore ? tempDocs.slice(0, limit) : tempDocs;
+                const fallbackSlice = fallbackHasMore ? tempDocs.slice(0, limit) : tempDocs;
+                const fallbackArticles = await attachAuthorImagesToArticles(db, fallbackSlice);
 
                 const responseData = {
                     articles: fallbackArticles,
@@ -158,7 +160,8 @@ export async function GET(request) {
 
         // fix(DEFECT-02): Check if there are more results by seeing if we got limit+1 docs
         const hasMore = allDocs.length > limit
-        const articles = hasMore ? allDocs.slice(0, limit) : allDocs
+        const slicedArticles = hasMore ? allDocs.slice(0, limit) : allDocs
+        const articles = await attachAuthorImagesToArticles(db, slicedArticles)
 
         const responseData = {
             articles,
@@ -228,6 +231,14 @@ export async function POST(request) {
         const catDoc = await db.collection('news_categories').doc(categoryId).get()
         const categoryName = catDoc.exists ? catDoc.data().name : ''
 
+        const authorDisplayName = body.authorName || user.name || user.email; // Denormalized
+        const resolvedAuthorImage = await resolveAuthorImageForArticle(db, {
+            authorId: user.userId,
+            authorEmail: user.email || '',
+            authorName: authorDisplayName,
+            authorImage: user.profileImage || '',
+        });
+
         const newArticle = {
             title: localized.title,
             content: localized.content,
@@ -244,8 +255,8 @@ export async function POST(request) {
             tags: tags || [],
             metaDescription: localized.metaDescription,
             authorId: user.userId,
-            authorName: user.name || user.email, // Denormalized
-            authorImage: user.profileImage || '',
+            authorName: authorDisplayName, // Denormalized
+            authorImage: resolvedAuthorImage,
             approvalStatus,
             active: true,
             featured: false,

@@ -17,10 +17,24 @@ test.describe('API input validation (no database involved)', () => {
   })
 
   test('admin endpoints require authentication', async ({ request }) => {
-    for (const p of ['/api/admin/stats', '/api/admin/users', '/api/admin/debug', '/api/admin/pending', '/api/news/my-articles']) {
+    for (const p of ['/api/admin/stats', '/api/admin/users', '/api/admin/debug', '/api/admin/pending', '/api/news/my-articles', '/api/admin/live-tv']) {
       const r = await request.get(p)
       expect([401, 403, 503], p).toContain(r.status())
     }
+    const livePut = await request.put('/api/admin/live-tv', { data: { enabled: true, streams: [] } })
+    expect([401, 403, 503]).toContain(livePut.status())
+  })
+
+  test('live-tv and news-videos serve zero hardcoded fallback channels without admin config', async ({ request }) => {
+    const liveRes = await request.get('/api/live-tv')
+    expect(liveRes.ok()).toBeTruthy()
+    const liveBody = await liveRes.json()
+    expect(liveBody).toEqual({ enabled: false, streams: [], primaryStreamId: null })
+
+    const newsVideosRes = await request.get('/api/news-videos')
+    expect(newsVideosRes.ok()).toBeTruthy()
+    const newsVideosBody = await newsVideosRes.json()
+    expect(newsVideosBody.videos).toEqual([])
   })
 
   test('upload rejects non-image files by magic bytes', async ({ request }) => {

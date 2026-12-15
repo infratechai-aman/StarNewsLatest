@@ -7,8 +7,9 @@ import { siteOrigin } from '@/lib/siteOrigin'
 import { redirect } from 'next/navigation'
 import ClientApp from '@/components/ClientApp'
 import { withDeadline } from '@/lib/deadline'
+import { resolveAuthorImageForArticle } from '@/lib/authorProfile'
 
-export const revalidate = 300
+export const revalidate = 60
 
 const text = (v) => {
   if (!v) return ''
@@ -29,14 +30,7 @@ const getArticle = cache(async (id) => {
     if (!doc.exists) return null
     const a = doc.data()
     if (a.approvalStatus !== 'approved' || a.active === false) return null
-    if (!a.authorImage && a.authorId) {
-      try {
-        const authorDoc = await withDeadline(db.collection('users').doc(a.authorId).get(), 1500)
-        if (authorDoc.exists && authorDoc.data()?.profileImage) {
-          a.authorImage = authorDoc.data().profileImage
-        }
-      } catch { /* non-fatal */ }
-    }
+    a.authorImage = await resolveAuthorImageForArticle(db, a)
     return a
   } catch {
     return null

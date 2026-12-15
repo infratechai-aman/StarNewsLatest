@@ -3,6 +3,12 @@ import { getCurrentUser, invalidateUserDocCache } from '@/lib/auth'
 import { getDb } from '@/lib/firebaseAdmin'
 import { purgeCache } from '@/lib/cache'
 import { isAllowedProfileImageUrl } from '@/lib/imageCompress'
+import {
+    isAdminUserRole,
+    isDeskOrAdminAuthorName,
+    normalizeAuthorName,
+    invalidateAuthorAvatarDirectory,
+} from '@/lib/authorProfile'
 
 export const dynamic = 'force-dynamic'
 
@@ -126,20 +132,47 @@ async function handleProfileUpdate(request) {
             }, { merge: true })
         }
 
-        // Propagate updated profile picture to the reporter/admin's existing articles
+        // Propagate updated profile picture to the author's own articles
+        // (Admins never overwrite articles where authorName points to a specific reporter)
         try {
+            const resolvedData = resolvedDoc?.exists ? (resolvedDoc.data() || {}) : {}
+            const callerRole = resolvedData.role || user.role
+            const callerIsAdmin = isAdminUserRole(callerRole)
+            const callerName = String(resolvedData.name || user.name || '').trim()
+            const normCallerName = normalizeAuthorName(callerName)
+
             const authorIds = Array.from(new Set([user.userId, resolvedDoc?.id].filter(Boolean)))
-            const articleSnapshots = await Promise.all(
-                authorIds.map((aid) => db.collection('news_articles').where('authorId', '==', aid).get())
+            const articleQueries = authorIds.map((aid) =>
+                db.collection('news_articles').where('authorId', '==', aid).get()
             )
+            if (!callerIsAdmin && callerName) {
+                articleQueries.push(
+                    db.collection('news_articles').where('authorName', '==', callerName).get()
+                )
+            }
+
+            const articleSnapshots = await Promise.all(articleQueries)
             const articleRefs = []
             const seenIds = new Set()
             for (const snap of articleSnapshots) {
                 for (const doc of snap.docs) {
-                    if (!seenIds.has(doc.id)) {
-                        seenIds.add(doc.id)
-                        articleRefs.push(doc.ref)
+                    if (seenIds.has(doc.id)) continue
+                    const art = doc.data() || {}
+                    const artName = art.authorName
+                    const normArtName = normalizeAuthorName(artName)
+
+                    if (callerIsAdmin) {
+                        // Admin updates only articles attributed to Admin/News Desk or Admin's own name
+                        if (!isDeskOrAdminAuthorName(artName) && normArtName !== normCallerName) {
+                            continue
+                        }
+                    } else if (art.authorId && !authorIds.includes(art.authorId)) {
+                        // When matched by authorName on an Admin-uploaded article, only sync if names match
+                        if (normArtName !== normCallerName) continue
                     }
+
+                    seenIds.add(doc.id)
+                    articleRefs.push(doc.ref)
                 }
             }
             for (let i = 0; i < articleRefs.length; i += 450) {
@@ -154,6 +187,7 @@ async function handleProfileUpdate(request) {
         }
 
         invalidateUserDocCache(user.userId)
+        invalidateAuthorAvatarDirectory()
         purgeCache('admin_reporters_with_stats')
         purgeCache('news_')
         purgeCache('admin_news_list_')

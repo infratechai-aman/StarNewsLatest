@@ -60,6 +60,15 @@ import {
   saveReporterCredential,
   resolveReporterPassword,
 } from '../../lib/reporterCredentials.js'
+import {
+  normalizeAuthorName,
+  isDeskOrAdminAuthorName,
+  pickAuthorImageFromDirectory,
+} from '../../lib/authorProfile.js'
+import {
+  validateAdminLiveTvPayload,
+  buildPublicLiveTvConfig,
+} from '../../lib/liveTv.js'
 
 // ---------- YouTube ----------
 test('extractYouTubeId handles all common URL shapes', () => {
@@ -767,4 +776,107 @@ test('saveReporterCredential & resolveReporterPassword sync admin and reporter p
   )
   assert.equal(afterAdminReset.currentPassword, 'AdminReset#9999')
   assert.equal(afterAdminReset.passwordSource, 'admin')
+})
+
+// ---------- author avatar resolution ----------
+test('pickAuthorImageFromDirectory prioritizes named reporter avatar over admin uploader logo', () => {
+  const directory = [
+    { id: 'admin_1', name: 'StarNews Admin', email: 'riyaz@starnews.com', role: 'super_admin', profileImage: '/api/file/admin_logo' },
+    { id: 'rep_suhas', name: 'Suhas Vetal', email: 'suhas@gmail.com', role: 'reporter', profileImage: '/api/file/suhas_face' },
+    { id: 'rep_prashant', name: 'Prashant Vyvahare Shirur', email: 'prashant@starnews.in', role: 'reporter', profileImage: '' },
+  ]
+
+  assert.equal(normalizeAuthorName('  Suhas   Vetal '), 'suhas vetal')
+  assert.equal(isDeskOrAdminAuthorName('Star News Admin'), true)
+  assert.equal(isDeskOrAdminAuthorName('Suhas Vetal'), false)
+
+  // Admin uploaded an article under Suhas Vetal's name -> must show Suhas's avatar, not Admin's
+  assert.equal(
+    pickAuthorImageFromDirectory({ authorId: 'admin_1', authorName: 'Suhas Vetal', authorImage: '/api/file/admin_logo' }, directory),
+    '/api/file/suhas_face'
+  )
+
+  // Admin uploaded an article under Prashant's name (no photo yet) -> must return '' (initial fallback), never Admin's logo
+  assert.equal(
+    pickAuthorImageFromDirectory({ authorId: 'admin_1', authorName: 'Prashant Vyvahare Shirur', authorImage: '/api/file/admin_logo' }, directory),
+    ''
+  )
+
+  // Admin uploaded an article under an external guest writer name -> never show Admin's logo
+  assert.equal(
+    pickAuthorImageFromDirectory({ authorId: 'admin_1', authorName: 'Guest Columnist', authorImage: '/api/file/admin_logo' }, directory),
+    ''
+  )
+
+  // Admin desk article -> shows Admin logo
+  assert.equal(
+    pickAuthorImageFromDirectory({ authorId: 'admin_1', authorName: 'Star News Admin' }, directory),
+    '/api/file/admin_logo'
+  )
+
+  // Legacy Admin article with empty authorId -> falls back to Admin logo
+  assert.equal(
+    pickAuthorImageFromDirectory({ authorId: '', authorName: 'Admin' }, directory),
+    '/api/file/admin_logo'
+  )
+})
+
+// ---------- Live TV config & filtering (zero hardcoded fallbacks) ----------
+test('buildPublicLiveTvConfig returns only admin-configured active streams and respects enabled/isLive flags', () => {
+  assert.deepEqual(buildPublicLiveTvConfig(null), { enabled: false, streams: [], primaryStreamId: null })
+  assert.deepEqual(
+    buildPublicLiveTvConfig({
+      enabled: false,
+      primaryStreamId: 's1',
+      streams: [{ id: 's1', title: 'Hidden Broadcast', url: 'https://youtu.be/dQw4w9WgXcQ', isActive: true }],
+    }),
+    { enabled: false, streams: [], primaryStreamId: null }
+  )
+
+  const live = buildPublicLiveTvConfig({
+    enabled: true,
+    primaryStreamId: 's2',
+    streams: [
+      { id: 's0', title: 'Hidden Stream', url: 'https://youtu.be/dQw4w9WgXcQ', isActive: false, order: 1 },
+      { id: 's1', title: 'Replay Video', url: 'https://www.youtube.com/live/dQw4w9WgXcQ', isActive: true, isLive: false, order: 2 },
+      { id: 's2', title: 'Main Live', url: 'https://m.youtube.com/watch?v=aqz-KE-bpKQ', isActive: true, isLive: true, order: 3 },
+      { id: 's_bad', title: 'Broken URL', url: 'https://vimeo.com/12345', isActive: true, isLive: true, order: 4 },
+    ],
+  })
+
+  assert.equal(live.enabled, true)
+  assert.equal(live.primaryStreamId, 's2')
+  assert.equal(live.streams.length, 2)
+  assert.equal(live.streams[0].id, 's1')
+  assert.equal(live.streams[0].isLive, false)
+  assert.equal(live.streams[1].id, 's2')
+  assert.equal(live.streams[1].isLive, true)
+
+  // If primary stream was hidden/deleted, falls back to first remaining active admin stream
+  const fallbackPrimary = buildPublicLiveTvConfig({
+    enabled: true,
+    primaryStreamId: 's0',
+    streams: [
+      { id: 's0', title: 'Hidden', url: 'https://youtu.be/dQw4w9WgXcQ', isActive: false },
+      { id: 's1', title: 'Only Active', url: 'https://youtu.be/dQw4w9WgXcQ', isActive: true },
+    ],
+  })
+  assert.equal(fallbackPrimary.primaryStreamId, 's1')
+})
+
+test('validateAdminLiveTvPayload accepts valid YouTube shapes and rejects invalid links or empty titles', () => {
+  const valid = validateAdminLiveTvPayload({
+    enabled: true,
+    primaryStreamId: 'missing-id',
+    streams: [
+      { id: 's1', title: 'StarNews Pune Live', url: 'https://m.youtube.com/live/dQw4w9WgXcQ', category: 'news', isLive: false },
+    ],
+  })
+  assert.equal(valid.error, undefined)
+  assert.equal(valid.config.streams.length, 1)
+  assert.equal(valid.config.streams[0].isLive, false)
+  assert.equal(valid.config.primaryStreamId, 's1')
+
+  assert.ok(validateAdminLiveTvPayload({ streams: [{ title: 'Bad', url: 'https://example.com/video' }] }).error)
+  assert.ok(validateAdminLiveTvPayload({ streams: [{ title: '', url: 'https://youtu.be/dQw4w9WgXcQ' }] }).error)
 })

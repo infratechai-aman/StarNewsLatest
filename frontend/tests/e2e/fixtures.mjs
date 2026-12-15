@@ -50,6 +50,7 @@ const LIVE = {
   streams: [
     { id: 's1', title: 'QA Live', channelName: 'QA Channel', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', category: 'news', thumbAvailable: true, thumbnail: img('photo-1504674900247-0877df9cc836'), isLive: true },
     { id: 's2', title: 'Dead stream', channelName: 'Dead Channel', url: 'https://www.youtube.com/watch?v=aaaaaaaaaaa', category: 'news', thumbAvailable: false, thumbnail: null, isLive: true },
+    { id: 's3', title: 'QA Replay', channelName: 'QA Biz Desk', url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ', category: 'business', thumbAvailable: true, thumbnail: img('photo-1519494026892-80bbd2d6fd0d'), isLive: false },
   ],
 }
 

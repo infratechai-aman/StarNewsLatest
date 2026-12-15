@@ -81,13 +81,71 @@ test('Post Your Ad: business tab offers More Images; classified validation block
   expect(posted).toBe(false)
 })
 
-test('Live TV autoplays muted with an unmute control; dead channel is a branded tile', async ({ page }) => {
+test('Live TV autoplays muted, shows only admin streams, supports filtering/chat/switching', async ({ page, isMobile }) => {
   await page.goto('/?view=live-tv')
-  const src = await page.locator('main iframe').first().getAttribute('src')
+  const iframe = page.locator('main iframe').first()
+  const src = await iframe.getAttribute('src')
   expect(src).toContain('autoplay=1')
   expect(src).toContain('mute=1')
+  expect(src).toContain('dQw4w9WgXcQ')
+  // Zero hardcoded fallback IDs allowed
+  expect(src).not.toContain('2g811Eo7K8U')
+  expect(src).not.toContain('GFjuqQmfVIU')
   await expect(page.getByRole('button', { name: /unmute/i })).toBeVisible()
   await expect(page.getByText('Dead Channel').first()).toBeVisible()
+  // No external news-videos RSS section and unused categories are hidden
+  await expect(page.getByText('Latest News Videos')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Kids & Cartoons/i })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Business & Markets/i })).toBeVisible()
+
+  // Category chip filters both sidebar and shelves
+  await page.getByRole('button', { name: /Business & Markets/i }).click()
+  await expect(page.getByText('Dead Channel')).toHaveCount(0)
+  await expect(page.getByText('QA Biz Desk').first()).toBeVisible()
+  await page.getByRole('button', { name: /^All$/i }).first().click()
+
+  // Post a message in Live Chat
+  await page.getByPlaceholder('Chat as Viewer...').fill('QA hello live')
+  await page.locator('form button[type="submit"]').click()
+  await expect(page.getByText('QA hello live')).toBeVisible()
+
+  // Switch to Channels tab, filter via search + reset, then switch to replay stream
+  await page.getByRole('button', { name: /Channels \(3\)/i }).click()
+  await page.getByPlaceholder(/Search live news|चॅनेल|चैनल/i).filter({ visible: true }).first().fill('no-such-channel-xyz')
+  await expect(page.getByText('No matching streams found')).toBeVisible()
+  await page.getByRole('button', { name: 'Reset filters' }).click()
+  await page.getByText('QA Replay').first().click()
+  await expect(page.locator('main h1')).toHaveText('QA Replay')
+  await expect(page.locator('main iframe').first()).toHaveAttribute('src', /aqz-KE-bpKQ/)
+  await expect(page.getByText('News Video').first()).toBeVisible()
+
+  // Home page Live TV card uses Admin primary stream, not hardcoded GFjuqQmfVIU
+  if (!isMobile) {
+    await page.goto('/')
+    await expect(page.locator('iframe[src*="GFjuqQmfVIU"]')).toHaveCount(0)
+    await expect(page.getByText('QA Channel').first()).toBeVisible()
+  }
+})
+
+test('Live TV offline / empty admin config shows offline notice with zero hardcoded YT videos', async ({ page, isMobile }) => {
+  await page.route('**/api/live-tv', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ enabled: false, streams: [], primaryStreamId: null }),
+    })
+  })
+
+  await page.goto('/?view=live-tv')
+  await expect(page.getByText(/No Live Broadcast Currently Active/i)).toBeVisible()
+  await expect(page.locator('main iframe')).toHaveCount(0)
+  await noHorizontalOverflow(page)
+
+  if (!isMobile) {
+    await page.goto('/')
+    await expect(page.getByText(/Live Broadcast Currently Offline/i)).toBeVisible()
+    await expect(page.locator('iframe[src*="GFjuqQmfVIU"], iframe[src*="2g811Eo7K8U"]')).toHaveCount(0)
+  }
 })
 
 test('language switch to Hindi changes navigation labels', async ({ page, isMobile }) => {

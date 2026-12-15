@@ -37,6 +37,9 @@ const fallbackToPlaceholder = (e) => {
 
 function AuthorAvatar({ image, name, sizeClass = 'w-8 h-8 text-sm' }) {
   const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    setFailed(false)
+  }, [image])
   const initial = (name === 'Pune Majha News' ? 'StarNews Admin' : name || 'S').charAt(0).toUpperCase()
   if (image && !failed) {
     return (
@@ -240,7 +243,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
           setFbVideoMeta(meta)
         }
       })
-      .catch(() => {})
+      .catch(() => { })
 
     return () => {
       cancelled = true
@@ -498,7 +501,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
               {(article.authorName || article.author?.name) && (
                 <div className="flex items-center gap-2 shrink-0">
                   <AuthorAvatar
-                    image={activeArticle?.authorImage || activeArticle?.author?.profileImage || article?.authorImage}
+                    image={activeArticle?.authorImage !== undefined ? activeArticle.authorImage : (activeArticle?.author?.profileImage || article?.authorImage || '')}
                     name={article.authorName || article.author?.name}
                     sizeClass="w-8 h-8 text-sm"
                   />
@@ -746,7 +749,7 @@ const NewsDetailPage = ({ article, setCurrentView, setSelectedArticle }) => {
           <div className="bg-gray-50 rounded-2xl p-4 sm:p-6 border border-gray-100 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sm:gap-6 my-6 sm:my-8 w-full min-w-0 overflow-hidden">
             <div className="flex items-center gap-4 min-w-0">
               <AuthorAvatar
-                image={activeArticle?.authorImage || activeArticle?.author?.profileImage || article?.authorImage}
+                image={activeArticle?.authorImage !== undefined ? activeArticle.authorImage : (activeArticle?.author?.profileImage || article?.authorImage || '')}
                 name={authorDisplayName(activeArticle)}
                 sizeClass="w-14 h-14 sm:w-16 sm:h-16 text-xl sm:text-2xl"
               />

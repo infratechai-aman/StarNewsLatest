@@ -7,12 +7,10 @@ import {
   Play,
   Share2,
   CheckCircle2,
-  Users,
   Search,
   Maximize2,
   Check,
   ChevronRight,
-  Eye,
   ThumbsUp,
   ThumbsDown,
   MessageSquare,
@@ -21,15 +19,14 @@ import {
   Sparkles,
   Send,
   Radio,
-  Bookmark,
-  Compass,
-  Smile,
   Calendar,
   Clock,
   Flame,
   TrendingUp,
   Music2,
-  Trophy
+  Trophy,
+  WifiOff,
+  Home
 } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
 
@@ -100,6 +97,7 @@ export default function LiveTVPage({ setCurrentView }) {
     setSoundOn(true)
   }
   const [channels, setChannels] = useState([]);
+  const [liveEnabled, setLiveEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
   const [activeStreamId, setActiveStreamId] = useState(null);
   const [selectedCategory, setSelectedCategory] = useState('all');
@@ -142,18 +140,26 @@ export default function LiveTVPage({ setCurrentView }) {
     } catch (e) {}
   };
 
-  // Fetch channels from API
+  // Fetch channels from API (strictly Admin-configured streams only)
   useEffect(() => {
     const fetchChannels = async () => {
       try {
-        const res = await fetch('/api/live-tv');
+        const res = await fetch('/api/live-tv', { cache: 'no-store' });
         const data = await res.json();
-        if (data && Array.isArray(data.streams) && data.streams.length > 0) {
+        const isEnabled = Boolean(data?.enabled);
+        setLiveEnabled(isEnabled);
+        if (isEnabled && Array.isArray(data.streams) && data.streams.length > 0) {
           setChannels(data.streams);
           setActiveStreamId(data.primaryStreamId || data.streams[0].id);
+        } else {
+          setChannels([]);
+          setActiveStreamId(null);
         }
       } catch (err) {
         console.error('Failed to load Live TV channels:', err);
+        setLiveEnabled(false);
+        setChannels([]);
+        setActiveStreamId(null);
       } finally {
         setLoading(false);
       }
@@ -161,24 +167,19 @@ export default function LiveTVPage({ setCurrentView }) {
     fetchChannels();
   }, []);
 
-  // Latest news videos (YouTube RSS of StarNews + major Marathi/Hindi channels)
-  const [newsVideos, setNewsVideos] = useState([]);
-  const [videoLang, setVideoLang] = useState('all');
-  const [videoLimit, setVideoLimit] = useState(12);
-  useEffect(() => {
-    fetch('/api/news-videos')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (d && Array.isArray(d.videos)) setNewsVideos(d.videos.filter((v) => !v.isShort)); })
-      .catch(() => {});
-  }, []);
-
   const activeChannel = useMemo(() => {
     return channels.find((ch) => ch.id === activeStreamId) || channels[0] || null;
   }, [channels, activeStreamId]);
 
   const youtubeId = useMemo(() => {
-    return activeChannel ? extractYouTubeId(activeChannel.url) || '2g811Eo7K8U' : '2g811Eo7K8U';
+    return activeChannel ? extractYouTubeId(activeChannel.url) : null;
   }, [activeChannel]);
+
+  const visibleCategories = useMemo(() => {
+    if (channels.length === 0) return [];
+    const present = new Set(channels.map((ch) => ch.category || 'news'));
+    return CATEGORIES.filter((cat) => cat.id === 'all' || present.has(cat.id));
+  }, [channels]);
 
   // Mute flag is fixed per video: a new channel starts with sound only if the viewer
   // already unmuted (their tap allows it). Unmuting itself never reloads the player.
@@ -205,19 +206,6 @@ export default function LiveTVPage({ setCurrentView }) {
     setHasDisliked(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
-
-
-  // Play a news video in the main player (added as a temporary, non-live entry).
-  const playNewsVideo = (v) => {
-    const id = `vid-${v.videoId}`;
-    setChannels((prev) => (prev.some((c) => c.id === id) ? prev : [...prev, {
-      id, title: v.title, channelName: v.channel, category: 'news-videos',
-      url: `https://www.youtube.com/watch?v=${v.videoId}`,
-      thumbnail: `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
-      isLive: false, isActive: true, description: `${v.channel} • ${new Date(v.published).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`,
-    }]));
-    switchChannel(id);
-  };
 
   const handleSubscribeToggle = () => {
     if (isSubscribed) {
@@ -369,32 +357,34 @@ export default function LiveTVPage({ setCurrentView }) {
           </div>
         </div>
 
-        {/* ── YouTube Signature Category Chips ── */}
-        <div className={`border-t px-3 sm:px-6 py-2 overflow-x-auto hide-scrollbar flex items-center gap-2 ${
-          isDark ? 'border-[#272727] bg-[#0f0f0f]' : 'border-gray-100 bg-gray-50/50'
-        }`}>
-          {CATEGORIES.map((cat) => {
-            const isSelected = selectedCategory === cat.id;
-            return (
-              <button
-                key={cat.id}
-                onClick={() => setSelectedCategory(cat.id)}
-                className={`shrink-0 px-3.5 py-1.5 rounded-lg text-xs font-semibold tracking-tight transition-all duration-150 flex items-center gap-1.5 border active:scale-95 ${
-                  isSelected
-                    ? isDark
-                      ? 'bg-white text-black border-white font-bold shadow'
-                      : 'bg-[#0f172a] text-white border-[#0f172a] font-bold shadow-sm'
-                    : isDark
-                    ? 'bg-[#272727] text-gray-300 hover:bg-[#3f3f3f] border-transparent hover:text-white'
-                    : 'bg-white text-gray-700 hover:bg-gray-100 border-gray-200'
-                }`}
-              >
-                {cat.Icon && <cat.Icon className="w-3.5 h-3.5" />}
-                <span>{getCatTitle(cat)}</span>
-              </button>
-            );
-          })}
-        </div>
+        {/* ── Category Chips (only categories configured by Admin) ── */}
+        {visibleCategories.length > 0 && (
+          <div className={`border-t px-3 sm:px-6 py-2 overflow-x-auto hide-scrollbar flex items-center gap-2 ${
+            isDark ? 'border-[#272727] bg-[#0f0f0f]' : 'border-gray-100 bg-gray-50/50'
+          }`}>
+            {visibleCategories.map((cat) => {
+              const isSelected = selectedCategory === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  onClick={() => setSelectedCategory(cat.id)}
+                  className={`shrink-0 px-3.5 py-1.5 rounded-lg text-xs font-semibold tracking-tight transition-all duration-150 flex items-center gap-1.5 border active:scale-95 ${
+                    isSelected
+                      ? isDark
+                        ? 'bg-white text-black border-white font-bold shadow'
+                        : 'bg-[#0f172a] text-white border-[#0f172a] font-bold shadow-sm'
+                      : isDark
+                      ? 'bg-[#272727] text-gray-300 hover:bg-[#3f3f3f] border-transparent hover:text-white'
+                      : 'bg-white text-gray-700 hover:bg-gray-100 border-gray-200'
+                  }`}
+                >
+                  {cat.Icon && <cat.Icon className="w-3.5 h-3.5" />}
+                  <span>{getCatTitle(cat)}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </header>
 
       {/* Share Toast */}
@@ -407,6 +397,66 @@ export default function LiveTVPage({ setCurrentView }) {
 
       {/* ── 2. MAIN YOUTUBE VIEWPORT WORKSPACE ── */}
       <div role="region" aria-label="Live TV player and channels" className="max-w-[1600px] mx-auto px-0 sm:px-4 py-0 sm:py-4">
+        {loading ? (
+          <div className="px-4 py-10 space-y-4">
+            <div className={`aspect-video w-full max-w-4xl mx-auto rounded-2xl animate-pulse ${isDark ? 'bg-[#1b1b1b]' : 'bg-gray-200'}`} />
+            <p className={`text-center text-xs font-semibold ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+              Loading Live TV streams...
+            </p>
+          </div>
+        ) : !liveEnabled || channels.length === 0 || !youtubeId ? (
+          <div className="px-4 py-16">
+            <div className={`max-w-xl mx-auto rounded-3xl border p-8 sm:p-10 text-center space-y-5 shadow-xl ${
+              isDark ? 'bg-[#161616] border-[#292929] text-white' : 'bg-white border-gray-200 text-gray-900'
+            }`}>
+              <div className={`w-16 h-16 rounded-2xl mx-auto flex items-center justify-center ${
+                isDark ? 'bg-red-950/50 text-red-400 border border-red-900/50' : 'bg-red-50 text-red-600 border border-red-100'
+              }`}>
+                <WifiOff className="w-8 h-8" />
+              </div>
+              <div className="space-y-2">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-red-600/10 text-red-500 border border-red-500/20">
+                  {language === 'mr' ? 'थेट प्रक्षेपण बंद' : language === 'hi' ? 'लाइव प्रसारण बंद' : 'Broadcast Offline'}
+                </span>
+                <h1 className="text-xl sm:text-2xl font-black tracking-tight">
+                  {language === 'mr'
+                    ? 'सध्या कोणतेही लाइव्ह चॅनेल सुरू नाही'
+                    : language === 'hi'
+                    ? 'अभी कोई लाइव प्रसारण सक्रिय नहीं है'
+                    : 'No Live Broadcast Currently Active'}
+                </h1>
+                <p className={`text-xs sm:text-sm leading-relaxed ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
+                  {language === 'mr'
+                    ? 'अॅडमिनने लाइव्ह स्ट्रीम सुरू केल्यावर येथे थेट प्रसारण दिसेल.'
+                    : language === 'hi'
+                    ? 'जब एडमिन लाइव स्ट्रीम सक्रिय करेंगे, तो यहां सीधा प्रसारण दिखाई देगा।'
+                    : 'Live video streams managed by StarNews Admin will appear here whenever a broadcast is active.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCurrentView && setCurrentView('home')}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow transition-all"
+                >
+                  <Home className="w-3.5 h-3.5" />
+                  <span>{language === 'mr' ? 'मुख्य पृष्ठ' : language === 'hi' ? 'होम पेज' : 'Back to Home'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrentView && setCurrentView('news')}
+                  className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold border transition-all ${
+                    isDark ? 'bg-[#262626] hover:bg-[#333] text-gray-200 border-[#383838]' : 'bg-gray-100 hover:bg-gray-200 text-gray-800 border-gray-200'
+                  }`}
+                >
+                  <Radio className="w-3.5 h-3.5 text-red-500" />
+                  <span>{language === 'mr' ? 'ताज्या बातम्या वाचा' : language === 'hi' ? 'ताज़ा खबरें पढ़ें' : 'Read Latest News'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : (
+        <>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           
           {/* ── LEFT: YOUTUBE MAIN PLAYER & BROADCAST DETAILS ── */}
@@ -424,6 +474,7 @@ export default function LiveTVPage({ setCurrentView }) {
                 className="w-full h-full object-cover"
                 style={{ border: 'none' }}
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                referrerPolicy="strict-origin-when-cross-origin"
                 allowFullScreen
               />
 
@@ -718,7 +769,32 @@ export default function LiveTVPage({ setCurrentView }) {
               {/* TAB 2: YOUTUBE CHANNELS & UP NEXT LIST */}
               {activeSidebarTab === 'upnext' && (
                 <div className="flex-1 p-3 overflow-y-auto space-y-2.5 hide-scrollbar">
-                  {filteredChannels.map((channel) => {
+                  <div className="relative sm:hidden mb-2">
+                    <Search className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${isDark ? 'text-gray-400' : 'text-gray-500'}`} />
+                    <input
+                      type="text"
+                      placeholder={language === 'mr' ? 'चॅनेल, बातमी किंवा विषय शोधा...' : language === 'hi' ? 'चैनल, समाचार या विषय खोजें...' : 'Search live news, channels...'}
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className={`w-full rounded-full pl-8 pr-4 py-1.5 text-xs font-medium focus:outline-none border ${
+                        isDark
+                          ? 'bg-[#121212] border-[#303030] text-white focus:border-red-500 placeholder-gray-500'
+                          : 'bg-gray-100 border-gray-300 text-gray-900 focus:border-red-600 focus:bg-white placeholder-gray-400'
+                      }`}
+                    />
+                  </div>
+                  {filteredChannels.length === 0 ? (
+                    <div className="text-center py-10 px-4 space-y-2">
+                      <p className={`text-xs font-bold ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>No matching streams found</p>
+                      <button
+                        type="button"
+                        onClick={() => { setSelectedCategory('all'); setSearchQuery(''); }}
+                        className="text-xs font-bold text-red-500 hover:underline"
+                      >
+                        Reset filters
+                      </button>
+                    </div>
+                  ) : filteredChannels.map((channel) => {
                     const cYouTubeId = extractYouTubeId(channel.url);
                     const isPlayingThis = channel.id === activeStreamId;
                     const thumbUrl = channel.thumbnail || (cYouTubeId && channel.thumbAvailable !== false ? `https://i.ytimg.com/vi/${cYouTubeId}/mqdefault.jpg` : null);
@@ -737,13 +813,19 @@ export default function LiveTVPage({ setCurrentView }) {
                             : 'bg-white border-gray-100 hover:bg-gray-50 hover:border-gray-200'
                         }`}
                       >
-                        {/* 16:9 Thumbnail with LIVE badge */}
+                        {/* 16:9 Thumbnail with LIVE / VIDEO badge */}
                         <div className="relative w-36 aspect-video rounded-lg overflow-hidden bg-black shrink-0 shadow-sm">
                           <ChannelThumb channel={channel} src={thumbUrl} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-                          <span className="absolute bottom-1 left-1 bg-red-600 text-white text-[8px] font-black uppercase px-1.5 py-0.2 rounded shadow flex items-center gap-1">
-                            <span className="w-1 h-1 rounded-full bg-white animate-pulse" />
-                            <span>LIVE</span>
-                          </span>
+                          {channel.isLive !== false ? (
+                            <span className="absolute bottom-1 left-1 bg-red-600 text-white text-[8px] font-black uppercase px-1.5 py-0.2 rounded shadow flex items-center gap-1">
+                              <span className="w-1 h-1 rounded-full bg-white animate-pulse" />
+                              <span>LIVE</span>
+                            </span>
+                          ) : (
+                            <span className="absolute bottom-1 left-1 bg-black/75 text-white text-[8px] font-black uppercase px-1.5 py-0.2 rounded shadow">
+                              VIDEO
+                            </span>
+                          )}
                           {isPlayingThis && (
                             <div className="absolute inset-0 bg-red-600/30 backdrop-blur-[1px] flex items-center justify-center">
                               <span className="bg-red-600 text-white font-black text-[9px] uppercase px-2 py-0.5 rounded shadow tracking-wider">
@@ -849,7 +931,7 @@ export default function LiveTVPage({ setCurrentView }) {
             { catId: 'music', title: 'Non-Stop Music & Bollywood Hits', titleMr: 'नॉन-स्टॉप बॉलिवूड गाणी आणि संगीत', desc: 'Top party anthems, romantic melodies, and trending chartbusters.' },
             { catId: 'sports', title: 'Sports Live & Cricket Match Desk', titleMr: 'क्रीडा थेट विश्लेषण आणि क्रिकेट वार्ता', desc: 'Live score analysis, post-match conferences, and expert insights.' }
           ].map((section) => {
-            const sectionChannels = channels.filter((c) => c.category === section.catId);
+            const sectionChannels = filteredChannels.filter((c) => (c.category || 'news') === section.catId);
             if (sectionChannels.length === 0) return null;
 
             return (
@@ -903,10 +985,16 @@ export default function LiveTVPage({ setCurrentView }) {
                         {/* Video Thumbnail */}
                         <div className="relative aspect-video w-full bg-black overflow-hidden">
                           <ChannelThumb channel={channel} src={thumbUrl} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-                          <span className="absolute bottom-2 left-2 bg-red-600 text-white text-[9px] font-black uppercase px-2 py-0.5 rounded shadow flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                            <span>LIVE</span>
-                          </span>
+                          {channel.isLive !== false ? (
+                            <span className="absolute bottom-2 left-2 bg-red-600 text-white text-[9px] font-black uppercase px-2 py-0.5 rounded shadow flex items-center gap-1">
+                              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                              <span>LIVE</span>
+                            </span>
+                          ) : (
+                            <span className="absolute bottom-2 left-2 bg-black/75 text-white text-[9px] font-black uppercase px-2 py-0.5 rounded shadow">
+                              VIDEO
+                            </span>
+                          )}
                           <span className="absolute bottom-2 right-2 bg-black/70 backdrop-blur-sm text-white text-[9px] font-bold px-2 py-0.5 rounded">
                             {channel.viewers || '25K'}
                           </span>
@@ -936,7 +1024,9 @@ export default function LiveTVPage({ setCurrentView }) {
                           <div className={`mt-3 pt-2.5 border-t flex items-center justify-between text-[10px] font-bold ${
                             isDark ? 'border-[#292929] text-gray-500' : 'border-gray-100 text-gray-400'
                           }`}>
-                            <span className="text-red-500">● Live Streaming</span>
+                            <span className={channel.isLive !== false ? 'text-red-500' : 'text-gray-500'}>
+                              {channel.isLive !== false ? '● Live Streaming' : '● On Demand'}
+                            </span>
                             <span className="flex items-center gap-0.5 group-hover:text-red-500 transition-colors">
                               Watch Now <Play className="w-2.5 h-2.5 fill-current ml-0.5" />
                             </span>
@@ -950,64 +1040,9 @@ export default function LiveTVPage({ setCurrentView }) {
             );
           })}
         </div>
+        </>
+        )}
       </div>
-
-      {/* ── LATEST NEWS VIDEOS (auto-updated from YouTube) ── */}
-      {newsVideos.length > 0 && (
-        <section className="max-w-[1800px] mx-auto px-4 sm:px-6 pb-12">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <h2 className={`text-lg sm:text-xl font-black flex items-center gap-2 ${isDark ? 'text-white' : 'text-gray-900'}`}>
-              <span className="w-1 h-5 bg-red-600 rounded-full" /> Latest News Videos
-            </h2>
-            <div className="flex gap-2">
-              {[['all', 'All'], ['mr', 'मराठी'], ['hi', 'हिंदी']].map(([k, label]) => (
-                <button key={k} type="button" onClick={() => { setVideoLang(k); setVideoLimit(12); }}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${videoLang === k ? 'bg-red-600 text-white' : isDark ? 'bg-[#272727] text-gray-200' : 'bg-white border border-gray-200 text-gray-700'}`}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-          {(() => {
-            const list = newsVideos.filter((v) => videoLang === 'all' || v.lang === videoLang);
-            return (
-              <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  {list.slice(0, videoLimit).map((v) => {
-                    const playing = activeStreamId === `vid-${v.videoId}`;
-                    return (
-                      <button key={v.videoId} type="button" onClick={() => playNewsVideo(v)}
-                        className={`text-left rounded-2xl overflow-hidden group transition-transform active:scale-[0.98] ${isDark ? 'bg-[#1f1f1f]' : 'bg-white border border-gray-200'} ${playing ? 'ring-2 ring-red-600' : ''}`}>
-                        <div className="relative aspect-video bg-black overflow-hidden">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={`https://i.ytimg.com/vi/${v.videoId}/mqdefault.jpg`} alt="" loading="lazy" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]" />
-                          <span className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/20">
-                            <span className="w-11 h-11 rounded-full bg-red-600 flex items-center justify-center"><Play className="w-5 h-5 text-white fill-white ml-0.5" /></span>
-                          </span>
-                          {playing && <span className="absolute top-2 left-2 bg-red-600 text-white text-[10px] font-black uppercase px-2 py-0.5 rounded">Now Playing</span>}
-                        </div>
-                        <div className="p-3">
-                          <h3 className={`text-sm font-bold leading-snug line-clamp-2 ${isDark ? 'text-white' : 'text-gray-900'}`}>{v.title}</h3>
-                          <p className={`text-[11px] font-semibold mt-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
-                            {v.channel} • {new Date(v.published).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-                          </p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-                {list.length > videoLimit && (
-                  <div className="flex justify-center mt-6">
-                    <button type="button" onClick={() => setVideoLimit((n) => n + 12)} className="px-6 py-2.5 rounded-full bg-red-600 text-white text-sm font-bold active:scale-95 transition-transform">
-                      Load more videos
-                    </button>
-                  </div>
-                )}
-              </>
-            );
-          })()}
-        </section>
-      )}
     </div>
   );
 }

@@ -35,6 +35,7 @@ import { compressImageFile, formatFileSize } from '@/lib/imageCompress'
 import { getProxiedImageUrl } from '@/lib/imageProxy'
 import { localizeArticleFields, getAuthoredText } from '@/lib/translation'
 import { normalizeFacebookVideoUrl } from '@/lib/facebook'
+import { extractYouTubeId } from '@/lib/youtube'
 import { trimBannerFile } from '@/lib/bannerTrim'
 import {
   resolveArticleThumbnail,
@@ -1081,10 +1082,10 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
   const loadLiveTVConfig = async () => {
     try {
       setLoadingLiveTV(true)
-      const data = await admin.getLiveTV()
+      const data = await admin.getLiveTV(true)
       setLiveTVConfig(data || { enabled: false, streams: [], primaryStreamId: null })
     } catch (error) {
-      // console.error('Failed to load live TV config:', error)
+      toast({ title: 'Error', description: 'Could not load Live TV settings', variant: 'destructive' })
     } finally {
       setLoadingLiveTV(false)
     }
@@ -1093,31 +1094,39 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
   const handleSaveLiveTVConfig = async (config) => {
     try {
       setLoadingLiveTV(true)
-      await admin.updateLiveTV(config)
-      setLiveTVConfig(config)
+      const res = await admin.updateLiveTV(config)
+      setLiveTVConfig(res?.config || config)
       toast({ title: 'Live TV Settings Saved' })
+      return true
     } catch (error) {
       toast({ title: 'Error', description: error.message, variant: 'destructive' })
+      return false
     } finally {
       setLoadingLiveTV(false)
     }
   }
 
-  const handleAddStream = () => {
-    if (!liveTVForm.title || !liveTVForm.url) {
+  const handleAddStream = async () => {
+    const cleanTitle = (liveTVForm.title || '').trim()
+    const cleanUrl = (liveTVForm.url || '').trim()
+    if (!cleanTitle || !cleanUrl) {
       toast({ title: 'Title and YouTube URL are required', variant: 'destructive' })
+      return
+    }
+    if (!extractYouTubeId(cleanUrl)) {
+      toast({ title: 'Invalid YouTube URL', description: 'Please enter a valid YouTube link or 11-character video ID.', variant: 'destructive' })
       return
     }
     const newStream = {
       id: editingStream ? editingStream.id : crypto.randomUUID(),
-      title: liveTVForm.title,
-      channelName: liveTVForm.channelName || liveTVForm.title,
+      title: cleanTitle,
+      channelName: (liveTVForm.channelName || cleanTitle).trim(),
       category: liveTVForm.category || 'news',
-      url: liveTVForm.url,
-      isLive: liveTVForm.isLive,
-      isActive: true,
-      viewers: liveTVForm.viewers || '15K',
-      description: liveTVForm.description || '',
+      url: cleanUrl,
+      isLive: liveTVForm.isLive !== false,
+      isActive: editingStream ? editingStream.isActive !== false : true,
+      viewers: (liveTVForm.viewers || '15K').trim(),
+      description: (liveTVForm.description || '').trim(),
       order: editingStream ? editingStream.order : (liveTVConfig.streams?.length || 0) + 1,
       addedAt: editingStream ? editingStream.addedAt : new Date().toISOString()
     }
@@ -1132,9 +1141,11 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
       streams: updatedStreams,
       primaryStreamId: liveTVConfig.primaryStreamId || newStream.id
     }
-    handleSaveLiveTVConfig(newConfig)
-    setLiveTVForm({ title: '', url: '', isLive: true, category: 'news', channelName: '', viewers: '15K', description: '' })
-    setEditingStream(null)
+    const ok = await handleSaveLiveTVConfig(newConfig)
+    if (ok) {
+      setLiveTVForm({ title: '', url: '', isLive: true, category: 'news', channelName: '', viewers: '15K', description: '' })
+      setEditingStream(null)
+    }
   }
 
   const handleDeleteStream = (streamId) => {
@@ -1170,12 +1181,20 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
 
   const handleEditStream = (stream) => {
     setEditingStream(stream)
-    setLiveTVForm({ title: stream.title, url: stream.url, isLive: stream.isLive })
+    setLiveTVForm({
+      title: stream.title || '',
+      url: stream.url || '',
+      isLive: stream.isLive !== false,
+      category: stream.category || 'news',
+      channelName: stream.channelName || '',
+      viewers: stream.viewers || '15K',
+      description: stream.description || ''
+    })
   }
 
   const handleCancelEditStream = () => {
     setEditingStream(null)
-    setLiveTVForm({ title: '', url: '', isLive: false })
+    setLiveTVForm({ title: '', url: '', isLive: true, category: 'news', channelName: '', viewers: '15K', description: '' })
   }
 
   // ===== BUSINESS CRUD Handlers =====
@@ -6694,6 +6713,21 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                   </div>
                 </CardHeader>
                 <CardContent className="bg-gray-50/30 p-6 space-y-6">
+                  {!liveTVConfig.enabled && (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
+                      <div className="text-xs sm:text-sm font-medium">
+                        <span className="font-bold">Live TV is currently disabled publicly.</span> Only Admin-added streams play when the Live TV Enabled toggle above is turned ON.
+                      </div>
+                      <Button
+                        size="sm"
+                        className="bg-red-600 hover:bg-red-700 text-white rounded-lg shrink-0"
+                        onClick={() => handleSaveLiveTVConfig({ ...liveTVConfig, enabled: true })}
+                        disabled={loadingLiveTV}
+                      >
+                        Enable Live TV Now
+                      </Button>
+                    </div>
+                  )}
                   {/* Add/Edit Stream Form */}
                   <Card className="border border-dashed border-red-200 shadow-sm rounded-xl bg-white overflow-hidden">
                     <CardHeader className="pb-3 bg-red-50/30 border-b border-red-100/50">
@@ -6760,6 +6794,15 @@ const AdminDashboard = ({ user, toast, onLogout, setCurrentView }) => {
                             className="bg-gray-50/50 rounded-xl h-11 border-gray-200"
                           />
                         </div>
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-gray-700 font-semibold">Stream Description (Optional)</Label>
+                        <Input
+                          value={liveTVForm.description || ''}
+                          onChange={(e) => setLiveTVForm({ ...liveTVForm, description: e.target.value })}
+                          placeholder="Brief details shown below the video player..."
+                          className="bg-gray-50/50 rounded-xl h-11 border-gray-200"
+                        />
                       </div>
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-gray-100">
                         <div className="flex items-center gap-3 bg-red-50/50 px-4 py-2.5 rounded-xl border border-red-100 w-full sm:w-auto">

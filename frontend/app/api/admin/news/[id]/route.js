@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server';
 import { localizeArticleFields } from '@/lib/translation';
 import { resolveFacebookShareUrl } from '@/lib/facebook';
 import { purgeCache } from '@/lib/cache';
+import { resolveAuthorImageForArticle } from '@/lib/authorProfile';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,6 +73,14 @@ export async function PUT(request, { params }) {
             if (updateData.metaDescription !== undefined) updateData.metaDescription = localized.metaDescription;
             updateData.sourceLanguage = localized.sourceLanguage;
         }
+
+        // Keep authorImage aligned with the attributed author (never stamp Admin avatar on reporter bylines)
+        updateData.authorImage = await resolveAuthorImageForArticle(db, {
+            authorId: existingData.authorId || authResult.user.userId,
+            authorEmail: existingData.authorEmail || authResult.user.email || '',
+            authorName: updateData.authorName !== undefined ? updateData.authorName : existingData.authorName,
+            authorImage: existingData.authorImage || '',
+        });
 
         // Clean up protected fields that shouldn't be modified via update
         delete updateData.id;
