@@ -433,9 +433,9 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
   const Sep = () => <span className="w-px h-5 bg-gray-300 mx-1" />
 
   return (
-    <div ref={wrapRef} className={`bg-white overflow-hidden ${full ? 'flex flex-col h-screen w-screen' : 'rounded-xl border border-gray-200 focus-within:ring-2 focus-within:ring-red-500/20 focus-within:border-red-400'}`}>
+    <div ref={wrapRef} className={`bg-white ${full ? 'flex flex-col h-screen w-screen overflow-hidden' : 'rounded-xl border border-gray-200 focus-within:ring-2 focus-within:ring-red-500/20 focus-within:border-red-400'}`}>
       {/* Toolbar */}
-      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-0.5 px-2 py-1.5 bg-gray-50 border-b border-gray-200">
+      <div className={`sticky top-0 z-10 flex flex-wrap items-center gap-0.5 px-2 py-1.5 bg-gray-50 border-b border-gray-200 ${full ? '' : 'rounded-t-xl'}`}>
         <Btn title="Undo" onClick={() => exec('undo')}><Undo2 className="w-4 h-4" /></Btn>
         <Btn title="Redo" onClick={() => exec('redo')}><Redo2 className="w-4 h-4" /></Btn>
         <Sep />
@@ -570,7 +570,7 @@ export default function RichTextEditor({ value, onChange, placeholder = 'Write y
         onBlur={() => { saveSelection(); emit() }}
         onKeyUp={saveSelection}
         onMouseUp={saveSelection}
-        className={`rte-surface article-prose-content px-4 sm:px-6 py-4 outline-none text-gray-800 leading-relaxed ${full ? 'flex-1 overflow-y-auto w-full max-w-3xl mx-auto py-8' : ''}`}
+        className={`rte-surface article-prose-content px-3.5 sm:px-6 py-4 outline-none text-gray-800 leading-relaxed rounded-b-xl ${full ? 'flex-1 overflow-y-auto w-full max-w-3xl mx-auto py-8' : ''}`}
         style={full ? undefined : { minHeight }}
       />
     </div>

@@ -43,7 +43,25 @@ import {
 
 const extractReporterText = (v, preferredLang = null) => getAuthoredText(v, preferredLang)
 
-const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
+const createEmptyNewsForm = (authorName = '') => ({
+  title: '',
+  content: '',
+  categoryId: 'City News',
+  city: '',
+  mainImage: '',
+  secondImage: '',
+  youtubeUrl: '',
+  facebookUrl: '',
+  thumbnailUrl: '',
+  metaDescription: '',
+  tags: '',
+  featured: false,
+  showOnHome: true,
+  authorName: authorName || '',
+  sourceLanguage: 'auto',
+})
+
+const ReporterDashboard = ({ user, onLogout, onUserUpdated, setCurrentView }) => {
   const { toast } = useToast()
   const [profileUser, setProfileUser] = useState(user)
   const [activeTab, setActiveTab] = useState('submit-news')
@@ -51,6 +69,8 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
   const [avatarSizeNote, setAvatarSizeNote] = useState('')
   const [cropModal, setCropModal] = useState(null) // { file, objectUrl, naturalWidth, naturalHeight, zoom, offsetX, offsetY }
   const cropDragRef = useRef(null)
+  const mainRef = useRef(null)
+  const headerMenusRef = useRef(null)
   const [passwordForm, setPasswordForm] = useState({
     oldPassword: '',
     newPassword: '',
@@ -67,12 +87,56 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
   const activeUser = profileUser || user
   const [myNews, setMyNews] = useState([])
   const [myPapers, setMyPapers] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [initialLoading, setInitialLoading] = useState(true)
+  const [submittingNews, setSubmittingNews] = useState(false)
   const [selectedSubmission, setSelectedSubmission] = useState(null)
   const [editingNewsItem, setEditingNewsItem] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
+
+  const switchTab = (nextTab) => {
+    setActiveTab(nextTab)
+    setProfileDropdownOpen(false)
+    setNotificationsOpen(false)
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+    if (mainRef.current?.scrollTo) {
+      mainRef.current.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+  }
+
+  const handleGoToWebsite = () => {
+    setProfileDropdownOpen(false)
+    setNotificationsOpen(false)
+    if (setCurrentView) {
+      setCurrentView('home')
+    } else if (typeof window !== 'undefined') {
+      window.location.href = '/'
+    }
+  }
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (headerMenusRef.current && !headerMenusRef.current.contains(e.target)) {
+        setProfileDropdownOpen(false)
+        setNotificationsOpen(false)
+      }
+    }
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') {
+        setProfileDropdownOpen(false)
+        setNotificationsOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', handleOutside)
+    document.addEventListener('keydown', handleEsc)
+    return () => {
+      document.removeEventListener('pointerdown', handleOutside)
+      document.removeEventListener('keydown', handleEsc)
+    }
+  }, [])
 
   // Refreshing states for individual buttons
   const [refreshingNews, setRefreshingNews] = useState(false)
@@ -102,26 +166,11 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
   const [uploadingPdf, setUploadingPdf] = useState(false)
   const [savingPaper, setSavingPaper] = useState(false)
   const [paperSaved, setPaperSaved] = useState(false)
+  const [confirmDeletePaperId, setConfirmDeletePaperId] = useState(null)
   const fileInputRef = useRef(null)
 
   // News form - matching Admin form exactly
-  const [newsFormData, setNewsFormData] = useState({
-    title: '',
-    content: '',
-    categoryId: 'City News',
-    city: '',
-    mainImage: '',
-    secondImage: '',
-    youtubeUrl: '',
-    facebookUrl: '',
-    thumbnailUrl: '',
-    metaDescription: '',
-    tags: '',
-    featured: false,
-    showOnHome: true,
-    authorName: '',
-    sourceLanguage: 'auto'
-  })
+  const [newsFormData, setNewsFormData] = useState(() => createEmptyNewsForm(''))
 
   const reporterIdDisplay = user?.id ? `REP-${String(user.id).slice(0, 4).toUpperCase()}` : 'REP-1023'
 
@@ -214,9 +263,9 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
 
   useEffect(() => {
     const loadData = async () => {
-      setLoading(true)
+      setInitialLoading(true)
       await Promise.all([fetchTicker(), fetchMyNews(), fetchMyPapers()])
-      setLoading(false)
+      setInitialLoading(false)
     }
     loadData()
   }, [])
@@ -231,11 +280,11 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
   const handleSaveTicker = async (e) => {
     if (e) e.preventDefault()
     if (!tickerText.trim()) {
-      alert('Please enter a breaking news headline')
+      toast({ title: 'Headline Required', description: 'Please enter a breaking news headline.', variant: 'destructive' })
       return
     }
-    if (pendingTickerRequest) {
-      if (!confirm('You already have a pending submission awaiting admin approval. Submit a new one anyway?')) return
+    if (pendingTickerRequest && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (!window.confirm('You already have a pending submission awaiting admin approval. Submit a new one anyway?')) return
     }
     setSavingTicker(true)
     try {
@@ -249,18 +298,18 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
         await fetchTicker()
         setIsEditingTicker(false)
         setTickerSaved(true)
-        setTickerSuccessMsg(
-          (user?.role === 'super_admin')
-            ? '✅ Breaking ticker published live!'
-            : '⏳ Your headline has been submitted for Admin approval!'
-        )
+        const successMsg = (user?.role === 'super_admin')
+          ? 'Breaking ticker published live!'
+          : 'Your headline has been submitted for Admin approval!'
+        setTickerSuccessMsg(successMsg)
+        toast({ title: 'Ticker Submitted', description: successMsg })
         setTimeout(() => { setTickerSaved(false); setTickerSuccessMsg('') }, 5000)
         setTickerText('')
       } else {
-        alert('Failed to submit headline: ' + (data.error || 'Unknown error'))
+        toast({ title: 'Failed to submit headline', description: data.error || 'Unknown error', variant: 'destructive' })
       }
     } catch (err) {
-      alert('Failed to save ticker: ' + err.message)
+      toast({ title: 'Failed to save ticker', description: err.message, variant: 'destructive' })
     } finally {
       setSavingTicker(false)
     }
@@ -268,16 +317,18 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
 
   const handleSubmitNews = async (e) => {
     e.preventDefault()
-    if (!newsFormData.title.trim() || !newsFormData.content.trim() || !newsFormData.categoryId) {
-      alert('Please fill in Title, Category and Content')
+    const plainContent = (newsFormData.content || '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim()
+    const hasEmbeddedMedia = /<(img|figure|iframe)\b/i.test(newsFormData.content || '')
+    if (!newsFormData.title.trim() || (!plainContent && !hasEmbeddedMedia) || !newsFormData.categoryId) {
+      toast({ title: 'Missing required fields', description: 'Please fill in Title, Category and Article Content.', variant: 'destructive' })
       return
     }
     if (newsFormData.facebookUrl?.trim() && !normalizeFacebookVideoUrl(newsFormData.facebookUrl)) {
-      alert('Please enter a valid Facebook Video URL (facebook.com /videos/, /watch, /reel/, /share/v/, /share/r/, or fb.watch)')
+      toast({ title: 'Invalid Facebook Video URL', description: 'Enter a valid facebook.com (/videos/, /watch, /reel/, /share/) or fb.watch URL.', variant: 'destructive' })
       return
     }
 
-    setLoading(true)
+    setSubmittingNews(true)
     try {
       const url = editingNewsItem ? `/api/reporter/news/${editingNewsItem.id}` : '/api/reporter/news'
       const method = editingNewsItem ? 'PUT' : 'POST'
@@ -376,23 +427,22 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
       })
 
       if (res.ok) {
-        alert(editingNewsItem ? 'News updated successfully!' : 'News submitted for review!')
+        toast({
+          title: editingNewsItem ? 'News updated!' : 'News submitted!',
+          description: editingNewsItem ? 'Your changes were saved for editorial review.' : 'Your story has been sent for Admin approval.'
+        })
         await fetchMyNews()
         setEditingNewsItem(null)
-        setNewsFormData({
-          title: '', content: '', categoryId: 'City News', city: '', mainImage: '', secondImage: '',
-          youtubeUrl: '', facebookUrl: '', thumbnailUrl: '', metaDescription: '', tags: '',
-          featured: false, showOnHome: true, authorName: user?.name || '', sourceLanguage: 'auto'
-        })
-        setActiveTab('my-news')
+        setNewsFormData(createEmptyNewsForm(user?.name || ''))
+        switchTab('my-news')
       } else {
         const errorData = await res.json().catch(() => ({}))
-        alert('Failed to submit: ' + (errorData.error || 'Unknown error'))
+        toast({ title: 'Submission Failed', description: errorData.error || 'Unknown error', variant: 'destructive' })
       }
     } catch (err) {
-      alert('Error: ' + err.message)
+      toast({ title: 'Submission Error', description: err.message, variant: 'destructive' })
     } finally {
-      setLoading(false)
+      setSubmittingNews(false)
     }
   }
 
@@ -530,12 +580,12 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
     if (!file) return
 
     if (!file.name.toLowerCase().endsWith('.pdf')) {
-      alert('Only PDF files are allowed')
+      toast({ title: 'Invalid File Type', description: 'Only PDF files are allowed.', variant: 'destructive' })
       return
     }
 
     if (file.size > 25 * 1024 * 1024) {
-      alert('File size exceeds 25MB limit')
+      toast({ title: 'File Too Large', description: 'PDF file size exceeds 25MB limit.', variant: 'destructive' })
       return
     }
 
@@ -547,7 +597,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
   const handleSubmitPaper = async (e) => {
     e.preventDefault()
     if (!paperFormData.title.trim() || !paperFormData.editionDate || !pdfFile) {
-      alert('Please fill in all required fields and select a PDF file')
+      toast({ title: 'Missing fields', description: 'Please enter Edition Title, Date, and select a PDF file.', variant: 'destructive' })
       return
     }
 
@@ -589,13 +639,14 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
         setPdfPreviewUrl(null)
         if (fileInputRef.current) fileInputRef.current.value = ''
         setPaperSaved(true)
+        toast({ title: 'E-Newspaper Published', description: 'Your print edition is now available.' })
         setTimeout(() => setPaperSaved(false), 3000)
       } else {
         const errData = await res.json().catch(() => ({}))
         throw new Error(errData.error || `Failed to save E-Newspaper (status ${res.status})`)
       }
     } catch (err) {
-      alert(err.message || 'Failed to upload')
+      toast({ title: 'Upload Failed', description: err.message || 'Failed to upload E-Newspaper', variant: 'destructive' })
     } finally {
       setSavingPaper(false)
       setUploadingPdf(false)
@@ -603,7 +654,6 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
   }
 
   const handleDeletePaper = async (id) => {
-    if (!confirm('Are you sure you want to delete this E-Newspaper?')) return
     try {
       const res = await authenticatedFetch(`/api/reporter/enewspaper/${id}`, {
         method: 'DELETE'
@@ -612,10 +662,12 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
         const errData = await res.json().catch(() => ({}))
         throw new Error(errData.error || 'Delete failed')
       }
+      setConfirmDeletePaperId(null)
+      toast({ title: 'Edition Deleted' })
       await fetchMyPapers()
     } catch (err) {
       console.error('Failed to delete:', err)
-      alert(err.message || 'Failed to delete E-Newspaper')
+      toast({ title: 'Delete Failed', description: err.message || 'Failed to delete E-Newspaper', variant: 'destructive' })
     }
   }
 
@@ -641,7 +693,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
       authorName: article.authorName || user?.name || '',
       sourceLanguage: article.sourceLanguage || 'auto'
     })
-    setActiveTab('submit-news')
+    switchTab('submit-news')
   }
 
   const resetPaperForm = () => {
@@ -670,7 +722,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
     return t.includes(q) || cat.includes(q) || city.includes(q)
   })
 
-  if (loading && myNews.length === 0) {
+  if (initialLoading && myNews.length === 0) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC]">
         <div className="text-center space-y-4">
@@ -682,14 +734,19 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
   }
 
   return (
-    <div className="h-screen bg-[#F8FAFC] flex flex-col antialiased text-gray-900 overflow-hidden">
+    <div className="min-h-screen lg:h-screen bg-[#F8FAFC] flex flex-col antialiased text-gray-900 overflow-x-hidden lg:overflow-hidden">
 
-      {/* ─── TOP NAVBAR (Matching Reference Image 3) ─── */}
-      <header className="bg-white/80 backdrop-blur-xl backdrop-saturate-150 sticky top-0 z-40 border-b border-black/[0.06] shadow-sm">
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      {/* ─── TOP NAVBAR ─── */}
+      <header className="bg-white/90 backdrop-blur-xl backdrop-saturate-150 sticky top-0 z-40 border-b border-black/[0.06] shadow-sm shrink-0">
+        <div className="max-w-[1600px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-3 sm:gap-4">
 
           {/* Brand & Portal Title */}
-          <div className="flex items-center gap-4 shrink-0">
+          <button
+            type="button"
+            onClick={handleGoToWebsite}
+            className="flex items-center gap-3 sm:gap-4 shrink-0 text-left cursor-pointer"
+            title="Go to StarNews India homepage"
+          >
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-lg bg-red-600 flex items-center justify-center text-white shadow-sm font-black text-sm">
                 ★
@@ -706,9 +763,9 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
               <h1 className="text-sm font-bold text-gray-900 leading-none">Reporter Portal</h1>
               <p className="text-[11px] text-gray-400 font-medium mt-0.5">Your Stories. A More Informed World.</p>
             </div>
-          </div>
+          </button>
 
-          {/* Center Search Input */}
+          {/* Center Search Input (Desktop) */}
           <div className="flex-1 max-w-md hidden md:block">
             <div className="relative">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
@@ -717,11 +774,13 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search submissions, news, or help..."
-                className="w-full h-10 pl-10 pr-4 bg-gray-50/80 hover:bg-gray-100/60 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                className="w-full h-10 pl-10 pr-9 bg-gray-50/80 hover:bg-gray-100/60 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
               />
               {searchQuery && (
                 <button
+                  type="button"
                   onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -731,12 +790,18 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
           </div>
 
           {/* Right Header Items: Notifications + Reporter Pill */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div ref={headerMenusRef} className="flex items-center gap-2 sm:gap-3 shrink-0">
 
             {/* Notification Bell */}
             <div className="relative">
               <button
-                onClick={() => setNotificationsOpen(!notificationsOpen)}
+                type="button"
+                onClick={() => {
+                  setProfileDropdownOpen(false)
+                  setNotificationsOpen((prev) => !prev)
+                }}
+                aria-expanded={notificationsOpen}
+                aria-label="Notifications"
                 className="w-10 h-10 rounded-xl border border-gray-200/80 bg-white hover:bg-gray-50 flex items-center justify-center text-gray-600 transition-colors relative cursor-pointer"
                 title="Notifications"
               >
@@ -747,21 +812,25 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
               </button>
 
               {notificationsOpen && (
-                <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-gray-100 p-4 z-50 animate-in fade-in zoom-in-95">
+                <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-xl border border-gray-100 p-4 z-50 animate-in fade-in zoom-in-95">
                   <div className="flex items-center justify-between pb-2 mb-2 border-b border-gray-100">
-                    <span className="text-xs font-bold text-gray-800 uppercase tracking-wider">Alerts & Updates</span>
-                    <button onClick={() => setNotificationsOpen(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
+                    <span className="text-xs font-bold text-gray-800 uppercase tracking-wider">Alerts &amp; Updates</span>
+                    <button type="button" onClick={() => setNotificationsOpen(false)} aria-label="Close notifications" className="text-gray-400 hover:text-gray-600 cursor-pointer p-1">
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
                   {pendingTickerRequest ? (
-                    <div className="p-2.5 bg-amber-50 rounded-xl text-xs text-amber-800 flex gap-2 items-start">
+                    <button
+                      type="button"
+                      onClick={() => switchTab('breaking-ticker')}
+                      className="w-full text-left p-2.5 bg-amber-50 hover:bg-amber-100/70 rounded-xl text-xs text-amber-800 flex gap-2 items-start transition-colors cursor-pointer"
+                    >
                       <Clock className="w-3.5 h-3.5 text-amber-600 mt-0.5 shrink-0" />
                       <div>
                         <span className="font-semibold block">Breaking Ticker Pending</span>
                         <span>Your headline proposal is waiting for editorial approval.</span>
                       </div>
-                    </div>
+                    </button>
                   ) : (
                     <p className="text-xs text-gray-400 py-3 text-center">No pending notifications</p>
                   )}
@@ -772,17 +841,23 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
             {/* Reporter Profile Pill */}
             <div className="relative">
               <button
-                onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-                className="flex items-center gap-2.5 p-1 sm:pr-3 rounded-full sm:rounded-xl hover:bg-gray-50 border border-gray-200/80 bg-white transition-all text-left cursor-pointer"
+                type="button"
+                onClick={() => {
+                  setNotificationsOpen(false)
+                  setProfileDropdownOpen((prev) => !prev)
+                }}
+                aria-expanded={profileDropdownOpen}
+                aria-label="Account menu"
+                className="flex items-center gap-2 sm:gap-2.5 p-1 sm:pr-3 rounded-full sm:rounded-xl hover:bg-gray-50 border border-gray-200/80 bg-white transition-all text-left cursor-pointer"
               >
                 {activeUser?.profileImage ? (
                   <img
                     src={proxyImageUrl(activeUser.profileImage)}
                     alt={activeUser?.name || 'Reporter'}
-                    className="w-8 h-8 rounded-full object-cover shadow-xs border border-gray-200"
+                    className="w-8 h-8 rounded-full object-cover shadow-sm border border-gray-200"
                   />
                 ) : (
-                  <div className="w-8 h-8 rounded-full bg-slate-900 text-white font-black text-xs flex items-center justify-center shadow-xs">
+                  <div className="w-8 h-8 rounded-full bg-slate-900 text-white font-black text-xs flex items-center justify-center shadow-sm">
                     {activeUser?.name ? activeUser.name.charAt(0).toUpperCase() : 'R'}
                   </div>
                 )}
@@ -794,32 +869,43 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
               </button>
 
               {profileDropdownOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-gray-100 p-2 z-50 animate-in fade-in zoom-in-95">
+                <div className="absolute right-0 mt-2 w-56 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-xl border border-gray-100 p-2 z-50 animate-in fade-in zoom-in-95">
                   <div className="px-3 py-2 border-b border-gray-100 mb-1">
                     <p className="text-xs font-bold text-gray-900 truncate">{activeUser?.name || 'Reporter'}</p>
                     <p className="text-[11px] text-gray-400 truncate">{activeUser?.email || 'reporter@starnews.in'}</p>
                   </div>
                   <button
-                    onClick={() => { setActiveTab('my-profile'); setProfileDropdownOpen(false) }}
+                    type="button"
+                    onClick={() => switchTab('my-profile')}
                     className="w-full text-left px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 rounded-xl flex items-center gap-2 cursor-pointer"
                   >
-                    <User className="w-3.5 h-3.5 text-gray-400" /> My Profile & Photo
+                    <User className="w-3.5 h-3.5 text-gray-400" /> My Profile &amp; Photo
                   </button>
                   <button
-                    onClick={() => { setActiveTab('my-profile'); setProfileDropdownOpen(false) }}
+                    type="button"
+                    onClick={() => switchTab('my-profile')}
                     className="w-full text-left px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 rounded-xl flex items-center gap-2 cursor-pointer"
                   >
                     <Lock className="w-3.5 h-3.5 text-gray-400" /> Change Password
                   </button>
                   <button
-                    onClick={() => { setActiveTab('help-support'); setProfileDropdownOpen(false) }}
+                    type="button"
+                    onClick={() => switchTab('help-support')}
                     className="w-full text-left px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 rounded-xl flex items-center gap-2 cursor-pointer"
                   >
-                    <HelpCircle className="w-3.5 h-3.5 text-gray-400" /> Help & Support
+                    <HelpCircle className="w-3.5 h-3.5 text-gray-400" /> Help &amp; Support
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleGoToWebsite}
+                    className="w-full text-left px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 rounded-xl flex items-center gap-2 cursor-pointer"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 text-gray-400" /> View Live Site
                   </button>
                   <div className="h-px bg-gray-100 my-1" />
                   <button
-                    onClick={onLogout}
+                    type="button"
+                    onClick={() => { setProfileDropdownOpen(false); onLogout?.() }}
                     className="w-full text-left px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 rounded-xl flex items-center gap-2 cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" /> Logout
@@ -832,38 +918,40 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
         </div>
       </header>
 
-      {/* ─── 3-COLUMN LAYOUT (Left Sidebar | Main Form | Right Sidebar) ─── */}
-      <div className="max-w-[1600px] w-full mx-auto flex-1 flex flex-col lg:flex-row overflow-hidden">
+      {/* ─── 3-COLUMN RESPONSIVE LAYOUT (Mobile/Tablet stacked scroll | Desktop sticky 3-col) ─── */}
+      <div className="max-w-[1600px] w-full mx-auto flex-1 flex flex-col lg:flex-row lg:overflow-hidden min-h-0">
 
-        {/* ─── LEFT SIDEBAR (No middle scrollbar, sleek hide-scrollbar) ─── */}
-        <aside className="w-full lg:w-60 xl:w-64 bg-white lg:border-r border-gray-200/80 shrink-0 flex flex-col justify-between px-3 py-2.5 lg:p-4 border-b lg:border-b-0 lg:sticky lg:top-16 lg:h-[calc(100vh-64px)] hide-scrollbar overflow-y-auto">
+        {/* ─── LEFT NAVIGATION (2-col mobile grid | 3-col tablet | Desktop vertical sidebar) ─── */}
+        <aside aria-label="Reporter portal sections" className="w-full lg:w-60 xl:w-64 bg-white lg:border-r border-gray-200/80 shrink-0 flex flex-col justify-between px-3 py-3 lg:p-4 border-b lg:border-b-0 lg:sticky lg:top-16 lg:h-[calc(100vh-64px)] hide-scrollbar lg:overflow-y-auto">
 
-          <div className="flex lg:block gap-2 lg:space-y-1 overflow-x-auto hide-scrollbar">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:block gap-2 lg:space-y-1">
             {/* Primary Menu */}
             <button
-              onClick={() => setActiveTab('submit-news')}
-              className={`shrink-0 whitespace-nowrap lg:w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer ${activeTab === 'submit-news'
+              type="button"
+              onClick={() => switchTab('submit-news')}
+              className={`min-h-[42px] lg:w-full flex items-center gap-2 sm:gap-2.5 lg:gap-3 px-3 lg:px-3.5 py-2 lg:py-2.5 rounded-xl text-xs sm:text-[13px] lg:text-sm font-semibold transition-all cursor-pointer ${activeTab === 'submit-news'
                 ? 'bg-red-600 text-white shadow-md shadow-red-600/25'
-                : 'text-gray-700 hover:bg-gray-100/70 hover:text-gray-900'
+                : 'bg-gray-50 lg:bg-transparent text-gray-700 hover:bg-gray-100/70 hover:text-gray-900 border border-gray-200/70 lg:border-0'
                 }`}
             >
-              <FileText className="w-4 h-4" />
-              <span>{editingNewsItem ? 'Edit Article' : 'Submit News'}</span>
+              <FileText className="w-4 h-4 shrink-0" />
+              <span className="truncate">{editingNewsItem ? 'Edit Article' : 'Submit News'}</span>
             </button>
 
             <button
-              onClick={() => setActiveTab('my-news')}
-              className={`shrink-0 whitespace-nowrap lg:w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${activeTab === 'my-news'
+              type="button"
+              onClick={() => switchTab('my-news')}
+              className={`min-h-[42px] lg:w-full flex items-center justify-between gap-1.5 px-3 lg:px-3.5 py-2 lg:py-2.5 rounded-xl text-xs sm:text-[13px] lg:text-sm font-medium transition-all cursor-pointer ${activeTab === 'my-news'
                 ? 'bg-red-600 text-white shadow-md shadow-red-600/25 font-semibold'
-                : 'text-gray-700 hover:bg-gray-100/70 hover:text-gray-900'
+                : 'bg-gray-50 lg:bg-transparent text-gray-700 hover:bg-gray-100/70 hover:text-gray-900 border border-gray-200/70 lg:border-0'
                 }`}
             >
-              <div className="flex items-center gap-3">
-                <Clock className="w-4 h-4" />
-                <span>My Submissions</span>
+              <div className="flex items-center gap-2 sm:gap-2.5 lg:gap-3 min-w-0">
+                <Clock className="w-4 h-4 shrink-0" />
+                <span className="truncate">My Submissions</span>
               </div>
               {myNews.length > 0 && (
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${activeTab === 'my-news' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'
+                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${activeTab === 'my-news' ? 'bg-white/20 text-white' : 'bg-gray-200/80 lg:bg-gray-100 text-gray-700 lg:text-gray-600'
                   }`}>
                   {myNews.length}
                 </span>
@@ -871,67 +959,72 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
             </button>
 
             <button
-              onClick={() => setActiveTab('breaking-ticker')}
-              className={`shrink-0 whitespace-nowrap lg:w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${activeTab === 'breaking-ticker'
+              type="button"
+              onClick={() => switchTab('breaking-ticker')}
+              className={`min-h-[42px] lg:w-full flex items-center justify-between gap-1.5 px-3 lg:px-3.5 py-2 lg:py-2.5 rounded-xl text-xs sm:text-[13px] lg:text-sm font-medium transition-all cursor-pointer ${activeTab === 'breaking-ticker'
                 ? 'bg-red-600 text-white shadow-md shadow-red-600/25 font-semibold'
-                : 'text-gray-700 hover:bg-gray-100/70 hover:text-gray-900'
+                : 'bg-gray-50 lg:bg-transparent text-gray-700 hover:bg-gray-100/70 hover:text-gray-900 border border-gray-200/70 lg:border-0'
                 }`}
             >
-              <div className="flex items-center gap-3">
-                <Radio className="w-4 h-4" />
-                <span>Breaking Ticker</span>
+              <div className="flex items-center gap-2 sm:gap-2.5 lg:gap-3 min-w-0">
+                <Radio className="w-4 h-4 shrink-0" />
+                <span className="truncate">Breaking Ticker</span>
               </div>
               {pendingTickerRequest && (
-                <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
               )}
             </button>
 
             <button
-              onClick={() => setActiveTab('my-papers')}
-              className={`shrink-0 whitespace-nowrap lg:w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${activeTab === 'my-papers'
+              type="button"
+              onClick={() => switchTab('my-papers')}
+              className={`min-h-[42px] lg:w-full flex items-center justify-between gap-1.5 px-3 lg:px-3.5 py-2 lg:py-2.5 rounded-xl text-xs sm:text-[13px] lg:text-sm font-medium transition-all cursor-pointer ${activeTab === 'my-papers'
                 ? 'bg-red-600 text-white shadow-md shadow-red-600/25 font-semibold'
-                : 'text-gray-700 hover:bg-gray-100/70 hover:text-gray-900'
+                : 'bg-gray-50 lg:bg-transparent text-gray-700 hover:bg-gray-100/70 hover:text-gray-900 border border-gray-200/70 lg:border-0'
                 }`}
             >
-              <div className="flex items-center gap-3">
-                <Newspaper className="w-4 h-4" />
-                <span>E-Newspapers</span>
+              <div className="flex items-center gap-2 sm:gap-2.5 lg:gap-3 min-w-0">
+                <Newspaper className="w-4 h-4 shrink-0" />
+                <span className="truncate">E-Newspapers</span>
               </div>
               {myPapers.length > 0 && (
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${activeTab === 'my-papers' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'
+                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${activeTab === 'my-papers' ? 'bg-white/20 text-white' : 'bg-gray-200/80 lg:bg-gray-100 text-gray-700 lg:text-gray-600'
                   }`}>
                   {myPapers.length}
                 </span>
               )}
             </button>
 
-            {/* Secondary Menu */}
-            <div className="contents lg:block lg:pt-4 lg:mt-4 lg:border-t lg:border-gray-100 lg:space-y-1">
-              <button
-                onClick={() => setActiveTab('my-profile')}
-                className={`shrink-0 whitespace-nowrap lg:w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${activeTab === 'my-profile'
-                  ? 'bg-red-600 text-white shadow-md shadow-red-600/25 font-semibold'
-                  : 'text-gray-700 hover:bg-gray-100/70 hover:text-gray-900'
-                  }`}
-              >
-                <User className="w-4 h-4" />
-                <span>My Profile</span>
-              </button>
-
-              <button
-                onClick={() => setActiveTab('help-support')}
-                className={`shrink-0 whitespace-nowrap lg:w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${activeTab === 'help-support'
-                  ? 'bg-red-600 text-white shadow-md shadow-red-600/25 font-semibold'
-                  : 'text-gray-700 hover:bg-gray-100/70 hover:text-gray-900'
-                  }`}
-              >
-                <HelpCircle className="w-4 h-4" />
-                <span>Help & Support</span>
-              </button>
+            <div className="hidden lg:block pt-3 pb-2">
+              <div className="border-t border-gray-100" />
             </div>
+
+            <button
+              type="button"
+              onClick={() => switchTab('my-profile')}
+              className={`min-h-[42px] lg:w-full flex items-center gap-2 sm:gap-2.5 lg:gap-3 px-3 lg:px-3.5 py-2 lg:py-2.5 rounded-xl text-xs sm:text-[13px] lg:text-sm font-medium transition-all cursor-pointer ${activeTab === 'my-profile'
+                ? 'bg-red-600 text-white shadow-md shadow-red-600/25 font-semibold'
+                : 'bg-gray-50 lg:bg-transparent text-gray-700 hover:bg-gray-100/70 hover:text-gray-900 border border-gray-200/70 lg:border-0'
+                }`}
+            >
+              <User className="w-4 h-4 shrink-0" />
+              <span className="truncate">My Profile</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => switchTab('help-support')}
+              className={`min-h-[42px] lg:w-full flex items-center gap-2 sm:gap-2.5 lg:gap-3 px-3 lg:px-3.5 py-2 lg:py-2.5 rounded-xl text-xs sm:text-[13px] lg:text-sm font-medium transition-all cursor-pointer ${activeTab === 'help-support'
+                ? 'bg-red-600 text-white shadow-md shadow-red-600/25 font-semibold'
+                : 'bg-gray-50 lg:bg-transparent text-gray-700 hover:bg-gray-100/70 hover:text-gray-900 border border-gray-200/70 lg:border-0'
+                }`}
+            >
+              <HelpCircle className="w-4 h-4 shrink-0" />
+              <span className="truncate">Help &amp; Support</span>
+            </button>
           </div>
 
-          {/* Sidebar Footer Quote (From Reference Image 3) */}
+          {/* Sidebar Footer Quote */}
           <div className="pt-6 mt-6 border-t border-gray-100/80 hidden lg:block">
             <div className="w-6 h-1 bg-red-600 rounded-full mb-3" />
             <p className="font-serif italic text-[13px] text-gray-700 leading-snug">
@@ -947,7 +1040,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
         </aside>
 
         {/* ─── CENTER CONTENT AREA ─── */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 min-w-0 overflow-y-auto">
+        <main ref={mainRef} className="flex-1 p-3.5 sm:p-6 lg:p-8 min-w-0 lg:overflow-y-auto">
 
           {/* Top Breadcrumb & Heading */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
@@ -977,11 +1070,12 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
             </div>
 
             <Button
+              type="button"
               variant="outline"
               size="sm"
               onClick={handleRefreshAll}
               disabled={refreshingAll}
-              className="rounded-xl border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 h-9 px-3.5 self-start sm:self-auto cursor-pointer shadow-2xs"
+              className="rounded-xl border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 h-9 px-3.5 self-start sm:self-auto cursor-pointer shadow-sm"
             >
               <RefreshCw className={`w-3.5 h-3.5 mr-2 ${refreshingAll ? 'animate-spin text-red-600' : ''}`} />
               {refreshingAll ? 'Syncing...' : 'Sync All Data'}
@@ -999,16 +1093,13 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                     <span>Editing: <strong className="font-bold">{getArticleTitle(editingNewsItem)}</strong></span>
                   </div>
                   <Button
+                    type="button"
                     size="sm"
                     variant="outline"
                     className="bg-white border-blue-200 text-blue-700 hover:bg-blue-100 rounded-xl h-8 px-3 font-semibold cursor-pointer"
                     onClick={() => {
                       setEditingNewsItem(null)
-                      setNewsFormData({
-                        title: '', content: '', categoryId: 'City News', city: '', mainImage: '', secondImage: '',
-                        youtubeUrl: '', facebookUrl: '', thumbnailUrl: '', metaDescription: '', tags: '',
-                        featured: false, showOnHome: true, authorName: user?.name || ''
-                      })
+                      setNewsFormData(createEmptyNewsForm(user?.name || ''))
                     }}
                   >
                     <X className="w-3.5 h-3.5 mr-1" /> Cancel Edit
@@ -1017,7 +1108,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
               )}
 
               {/* Form Card */}
-              <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs p-6 sm:p-8">
+              <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-4 sm:p-6 lg:p-8">
 
                 {/* Section Header with Red Icon */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 mb-6 border-b border-gray-100 gap-2">
@@ -1049,7 +1140,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                         onChange={(e) => setNewsFormData({ ...newsFormData, title: e.target.value })}
                         placeholder="Enter a compelling article title"
                         required
-                        className="w-full h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                        className="w-full h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
                       />
                     </div>
                     <div className="space-y-2">
@@ -1060,7 +1151,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                         id="reporter-article-language"
                         value={newsFormData.sourceLanguage || 'auto'}
                         onChange={(e) => setNewsFormData({ ...newsFormData, sourceLanguage: e.target.value })}
-                        className="w-full h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                        className="w-full h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
                       >
                         <option value="auto">Auto-detect (HI / MR / EN)</option>
                         <option value="hi">Hindi (हिंदी)</option>
@@ -1080,7 +1171,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                         value={newsFormData.categoryId}
                         onChange={(e) => setNewsFormData({ ...newsFormData, categoryId: e.target.value })}
                         required
-                        className="w-full h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                        className="w-full h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
                       >
                         <option value="City News">City News</option>
                         <option value="Politics">Politics</option>
@@ -1105,7 +1196,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                       <select
                         value={newsFormData.city}
                         onChange={(e) => setNewsFormData({ ...newsFormData, city: e.target.value })}
-                        className="w-full h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                        className="w-full h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
                       >
                         <option value="">Select city</option>
                         {INDIAN_CITIES_SORTED.map(c => (
@@ -1119,24 +1210,24 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
 
                     {/* Main Image */}
-                    <div className="space-y-2">
+                    <div className="space-y-2 min-w-0">
                       <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block">
                         Main Image
                       </label>
-                      <div className="flex gap-2">
+                      <div className="flex gap-2 min-w-0">
                         <input
                           type="text"
                           inputMode="url"
                           value={newsFormData.mainImage}
                           onChange={(e) => setNewsFormData({ ...newsFormData, mainImage: e.target.value })}
                           placeholder="https://image-url.jpg or /api/file/..."
-                          className="flex-1 h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                          className="flex-1 min-w-0 h-11 px-3 sm:px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
                         />
-                        <label className="cursor-pointer shrink-0">
+                        <label className="cursor-pointer shrink-0 relative">
                           <input
                             type="file"
                             accept="image/*"
-                            className="hidden"
+                            className="sr-only"
                             onChange={async (e) => {
                               const file = e.target.files?.[0]
                               e.target.value = ''
@@ -1145,12 +1236,12 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                                   const compressed = await compressImage(file)
                                   setNewsFormData(prev => ({ ...prev, mainImage: compressed }))
                                 } catch (err) {
-                                  alert('Failed to process image: ' + err.message)
+                                  toast({ title: 'Image error', description: err.message, variant: 'destructive' })
                                 }
                               }
                             }}
                           />
-                          <span className="inline-flex items-center h-11 px-4 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 rounded-xl text-xs font-semibold shadow-xs transition-colors cursor-pointer">
+                          <span className="inline-flex items-center h-11 px-3.5 sm:px-4 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer">
                             <Upload className="w-3.5 h-3.5 mr-1.5" /> Upload
                           </span>
                         </label>
@@ -1171,24 +1262,24 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                     </div>
 
                     {/* Second Image (Optional) */}
-                    <div className="space-y-2">
+                    <div className="space-y-2 min-w-0">
                       <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block">
                         Second Image (Optional)
                       </label>
-                      <div className="flex gap-2">
+                      <div className="flex gap-2 min-w-0">
                         <input
                           type="text"
                           inputMode="url"
                           value={newsFormData.secondImage}
                           onChange={(e) => setNewsFormData({ ...newsFormData, secondImage: e.target.value })}
                           placeholder="https://image-url.jpg or /api/file/..."
-                          className="flex-1 h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                          className="flex-1 min-w-0 h-11 px-3 sm:px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
                         />
-                        <label className="cursor-pointer shrink-0">
+                        <label className="cursor-pointer shrink-0 relative">
                           <input
                             type="file"
                             accept="image/*"
-                            className="hidden"
+                            className="sr-only"
                             onChange={async (e) => {
                               const file = e.target.files?.[0]
                               e.target.value = ''
@@ -1197,12 +1288,12 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                                   const compressed = await compressImage(file)
                                   setNewsFormData(prev => ({ ...prev, secondImage: compressed }))
                                 } catch (err) {
-                                  alert('Failed to process image: ' + err.message)
+                                  toast({ title: 'Image error', description: err.message, variant: 'destructive' })
                                 }
                               }
                             }}
                           />
-                          <span className="inline-flex items-center h-11 px-4 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 rounded-xl text-xs font-semibold shadow-xs transition-colors cursor-pointer">
+                          <span className="inline-flex items-center h-11 px-3.5 sm:px-4 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer">
                             <Upload className="w-3.5 h-3.5 mr-1.5" /> Upload
                           </span>
                         </label>
@@ -1226,7 +1317,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                   {/* YouTube & Facebook Video URLs */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
 
-                    <div className="space-y-2">
+                    <div className="space-y-2 min-w-0">
                       <label htmlFor="reporter-youtube-url" className="text-xs font-bold text-gray-700 uppercase tracking-wider block">
                         YouTube Video URL (optional)
                       </label>
@@ -1237,12 +1328,12 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                         value={newsFormData.youtubeUrl}
                         onChange={(e) => setNewsFormData({ ...newsFormData, youtubeUrl: e.target.value })}
                         placeholder="https://youtube.com/watch?v=..."
-                        className="w-full h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                        className="w-full h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
                       />
                       <p className="text-[11px] text-gray-400">Paste a YouTube URL for video embed</p>
                     </div>
 
-                    <div className="space-y-2">
+                    <div className="space-y-2 min-w-0">
                       <label htmlFor="reporter-facebook-url" className="text-xs font-bold text-gray-700 uppercase tracking-wider block">
                         Facebook Video URL (optional)
                       </label>
@@ -1259,7 +1350,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                           }
                         }}
                         placeholder="https://www.facebook.com/.../videos/... or /reel/..."
-                        className="w-full h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                        className="w-full h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
                       />
                       {newsFormData.facebookUrl?.trim() && !normalizeFacebookVideoUrl(newsFormData.facebookUrl) ? (
                         <p className="text-[11px] text-red-500 font-medium">Enter a valid facebook.com (/videos/, /watch, /reel/, /share/) or fb.watch URL</p>
@@ -1270,24 +1361,24 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                   </div>
 
                   {/* Thumbnail Image */}
-                  <div className="space-y-2">
+                  <div className="space-y-2 min-w-0">
                     <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block">
                       Card Thumbnail Image <span className="text-[11px] font-medium normal-case text-gray-400">(Optional — auto-uses Main Image)</span>
                     </label>
-                    <div className="flex gap-2">
+                    <div className="flex gap-2 min-w-0">
                       <input
                         type="text"
                         inputMode="url"
                         value={newsFormData.thumbnailUrl}
                         onChange={(e) => setNewsFormData({ ...newsFormData, thumbnailUrl: e.target.value })}
                         placeholder="https://thumbnail-url.jpg or /api/file/..."
-                        className="flex-1 h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                        className="flex-1 min-w-0 h-11 px-3 sm:px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
                       />
-                      <label className="cursor-pointer shrink-0">
+                      <label className="cursor-pointer shrink-0 relative">
                         <input
                           type="file"
                           accept="image/*"
-                          className="hidden"
+                          className="sr-only"
                           onChange={async (e) => {
                             const file = e.target.files?.[0]
                             e.target.value = ''
@@ -1296,12 +1387,12 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                                 const compressed = await compressImage(file, 300, 800)
                                 setNewsFormData(prev => ({ ...prev, thumbnailUrl: compressed }))
                               } catch (err) {
-                                alert('Failed to process image: ' + err.message)
+                                toast({ title: 'Image error', description: err.message, variant: 'destructive' })
                               }
                             }
                           }}
                         />
-                        <span className="inline-flex items-center h-11 px-4 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 rounded-xl text-xs font-semibold shadow-xs transition-colors cursor-pointer">
+                        <span className="inline-flex items-center h-11 px-3.5 sm:px-4 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer">
                           <Upload className="w-3.5 h-3.5 mr-1.5" /> Upload
                         </span>
                       </label>
@@ -1332,7 +1423,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                         value={newsFormData.authorName}
                         onChange={(e) => setNewsFormData({ ...newsFormData, authorName: e.target.value })}
                         placeholder="Enter your name"
-                        className="w-full h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                        className="w-full h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
                       />
                     </div>
 
@@ -1345,7 +1436,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                         value={newsFormData.tags}
                         onChange={(e) => setNewsFormData({ ...newsFormData, tags: e.target.value })}
                         placeholder="e.g. education, government, pune"
-                        className="w-full h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                        className="w-full h-11 px-4 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
                       />
                       <p className="text-[11px] text-gray-400">Separate tags with commas</p>
                     </div>
@@ -1361,7 +1452,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                       onChange={(e) => setNewsFormData({ ...newsFormData, metaDescription: e.target.value })}
                       placeholder="A brief summary for previews and social snippets..."
                       rows={2}
-                      className="w-full px-4 py-2.5 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all resize-none"
+                      className="w-full px-4 py-2.5 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all resize-none"
                     />
                   </div>
 
@@ -1406,16 +1497,20 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                     </label>
                   </div>
 
-                  {/* Form Action Row (From Reference Image 3) */}
+                  {/* Form Action Row */}
                   <div className="pt-4 border-t border-gray-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
                     <button
                       type="submit"
-                      disabled={loading}
-                      className="bg-red-600 hover:bg-red-700 active:scale-[0.98] text-white font-semibold rounded-xl px-6 py-3 text-sm flex items-center justify-center gap-2 shadow-md shadow-red-600/20 transition-all cursor-pointer"
+                      disabled={submittingNews}
+                      className="bg-red-600 hover:bg-red-700 active:scale-[0.98] disabled:opacity-60 text-white font-semibold rounded-xl px-6 py-3 text-sm flex items-center justify-center gap-2 shadow-md shadow-red-600/20 transition-all cursor-pointer"
                     >
-                      <FileText className="w-4 h-4" />
-                      <span>{editingNewsItem ? 'Update News Article' : 'Submit News Article'}</span>
-                      <ArrowRight className="w-4 h-4 ml-1" />
+                      {submittingNews ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
+                      <span>
+                        {submittingNews
+                          ? (editingNewsItem ? 'Updating Article...' : 'Submitting Article...')
+                          : (editingNewsItem ? 'Update News Article' : 'Submit News Article')}
+                      </span>
+                      {!submittingNews && <ArrowRight className="w-4 h-4 ml-1" />}
                     </button>
 
                     <div className="flex items-center gap-2 text-xs text-gray-500 font-medium">
@@ -1433,7 +1528,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
           {/* ─── TAB CONTENT: MY SUBMISSIONS ─── */}
           {activeTab === 'my-news' && (
             <div className="space-y-6 animate-in fade-in duration-300">
-              <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs p-6">
+              <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-4 sm:p-6">
 
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-gray-100">
                   <div>
@@ -1441,8 +1536,9 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                     <p className="text-xs text-gray-500">Showing all {filteredMyNews.length} articles you have contributed</p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <Button
+                      type="button"
                       variant="outline"
                       size="sm"
                       onClick={() => fetchMyNews(true)}
@@ -1453,12 +1549,37 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                       {refreshingNews ? 'Refreshing...' : 'Refresh'}
                     </Button>
                     <Button
+                      type="button"
                       size="sm"
-                      onClick={() => { setEditingNewsItem(null); setActiveTab('submit-news') }}
+                      onClick={() => { setEditingNewsItem(null); switchTab('submit-news') }}
                       className="bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold h-9 cursor-pointer"
                     >
                       <FileText className="w-3.5 h-3.5 mr-1.5" /> New Story
                     </Button>
+                  </div>
+                </div>
+
+                {/* Mobile Search Input (Header search is hidden on < md) */}
+                <div className="mt-4 md:hidden">
+                  <div className="relative">
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search your submissions..."
+                      className="w-full h-10 pl-10 pr-9 bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        aria-label="Clear search"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -1484,9 +1605,9 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                       const isPending = !isApproved && !isRejected
 
                       return (
-                        <div key={article.id} className="py-4.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 group">
+                        <div key={article.id} className="py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 group">
 
-                          <div className="flex gap-3.5 min-w-0 flex-1">
+                          <div className="flex gap-3.5 min-w-0 flex-1 w-full">
                             {coverImage ? (
                               <img
                                 src={proxyImageUrl(coverImage)}
@@ -1566,8 +1687,9 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                          <div className="flex items-center justify-end gap-2 shrink-0 w-full sm:w-auto">
                             <Button
+                              type="button"
                               variant="outline"
                               size="sm"
                               onClick={() => setSelectedSubmission(article)}
@@ -1577,6 +1699,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                             </Button>
 
                             <Button
+                              type="button"
                               variant="outline"
                               size="sm"
                               onClick={() => handleEditNews(article)}
@@ -1601,8 +1724,8 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
             <div className="space-y-6 animate-in fade-in duration-300">
 
               {/* Live Ticker Card */}
-              <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs p-6 sm:p-8">
-                <div className="flex items-center justify-between pb-4 mb-4 border-b border-gray-100">
+              <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-4 sm:p-6 lg:p-8">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-gray-100">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
                       <Radio className="w-5 h-5 animate-pulse" />
@@ -1638,7 +1761,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
               </div>
 
               {/* Propose Headline Form */}
-              <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs p-6 sm:p-8">
+              <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-4 sm:p-6 lg:p-8">
                 <h3 className="text-base font-bold text-gray-900 mb-1">Propose Breaking Headline</h3>
                 <p className="text-xs text-gray-500 mb-5">Submissions go directly to Admin editorial desk for approval before broadcasting.</p>
 
@@ -1673,11 +1796,11 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                       rows={3}
                       maxLength={500}
                       required
-                      className="w-full p-3.5 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all resize-none"
+                      className="w-full p-3.5 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all resize-none"
                     />
                   </div>
 
-                  <div className="flex items-center gap-3 pt-2">
+                  <div className="flex flex-wrap items-center gap-3 pt-2">
                     <Button
                       type="submit"
                       disabled={savingTicker || !tickerText.trim()}
@@ -1701,7 +1824,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
 
               {/* History Table */}
               {myTickerRequests.length > 0 && (
-                <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs p-6 overflow-hidden">
+                <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-4 sm:p-6 overflow-hidden">
                   <h3 className="text-base font-bold text-gray-900 mb-4">Your Proposal History</h3>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
@@ -1742,7 +1865,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
           {activeTab === 'my-papers' && (
             <div className="space-y-6 animate-in fade-in duration-300">
 
-              <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs p-6 sm:p-8">
+              <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-4 sm:p-6 lg:p-8">
                 <div className="flex items-center gap-3 pb-4 mb-5 border-b border-gray-100">
                   <div className="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
                     <Newspaper className="w-5 h-5" />
@@ -1852,10 +1975,11 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
 
               {/* Published Editions List */}
               {myPapers.length > 0 && (
-                <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs p-6">
+                <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-4 sm:p-6">
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="text-base font-bold text-gray-900">Your Published Editions ({myPapers.length})</h3>
                     <Button
+                      type="button"
                       variant="outline"
                       size="sm"
                       onClick={() => fetchMyPapers(true)}
@@ -1884,14 +2008,38 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                               <Eye className="w-3.5 h-3.5" /> View PDF
                             </a>
                           )}
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleDeletePaper(paper.id)}
-                            className="h-7 px-2 text-red-600 hover:bg-red-50 text-xs rounded-lg cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </Button>
+                          {confirmDeletePaperId === paper.id ? (
+                            <div className="flex items-center gap-1.5 ml-auto">
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => handleDeletePaper(paper.id)}
+                                className="h-7 px-2.5 bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold rounded-lg cursor-pointer"
+                              >
+                                Delete
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setConfirmDeletePaperId(null)}
+                                className="h-7 px-2 text-[11px] rounded-lg cursor-pointer"
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          ) : (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setConfirmDeletePaperId(paper.id)}
+                              className="h-7 px-2 text-red-600 hover:bg-red-50 text-xs rounded-lg cursor-pointer ml-auto"
+                              aria-label="Delete E-Newspaper"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </Button>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -1905,7 +2053,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
           {/* ─── TAB CONTENT: MY PROFILE ─── */}
           {activeTab === 'my-profile' && (
             <div className="space-y-6 animate-in fade-in duration-300">
-              <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs p-6 sm:p-8">
+              <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-4 sm:p-6 lg:p-8">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-gray-100">
                   <div className="flex items-center gap-4">
                     <div className="relative w-20 h-20 rounded-2xl bg-slate-900 text-white font-black text-2xl flex items-center justify-center shadow-md overflow-hidden shrink-0 border border-gray-200">
@@ -1934,16 +2082,16 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                   </div>
 
                   <div className="flex flex-col sm:items-end gap-1.5">
-                    <div className="flex items-center gap-2">
-                      <label className="cursor-pointer">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="cursor-pointer relative">
                         <input
                           type="file"
                           accept="image/*"
                           disabled={uploadingAvatar}
                           onChange={handleProfilePhotoUpload}
-                          className="hidden"
+                          className="sr-only"
                         />
-                        <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-xs transition-colors">
+                        <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-sm transition-colors">
                           <Camera className="w-3.5 h-3.5" />
                           {uploadingAvatar ? 'Compressing & Uploading...' : (activeUser?.profileImage ? 'Change Photo' : 'Upload Profile Photo')}
                         </span>
@@ -1994,7 +2142,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
               </div>
 
               {/* Change Password Card */}
-              <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs p-6 sm:p-8">
+              <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-4 sm:p-6 lg:p-8">
                 <div className="flex items-center gap-3 pb-4 border-b border-gray-100 mb-6">
                   <div className="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
                     <Lock className="w-5 h-5" />
@@ -2028,7 +2176,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                         onChange={(e) => setPasswordForm({ ...passwordForm, oldPassword: e.target.value })}
                         placeholder="Enter current password"
                         required
-                        className="w-full h-11 px-4 pr-11 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                        className="w-full h-11 px-4 pr-11 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
                       />
                       <button
                         type="button"
@@ -2054,7 +2202,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                         placeholder="Minimum 8 characters"
                         required
                         minLength={8}
-                        className="w-full h-11 px-4 pr-11 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                        className="w-full h-11 px-4 pr-11 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
                       />
                       <button
                         type="button"
@@ -2080,7 +2228,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                         placeholder="Re-enter new password"
                         required
                         minLength={8}
-                        className="w-full h-11 px-4 pr-11 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
+                        className="w-full h-11 px-4 pr-11 bg-gray-50/40 hover:bg-gray-50 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
                       />
                       <button
                         type="button"
@@ -2096,7 +2244,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                   <Button
                     type="submit"
                     disabled={passwordLoading}
-                    className="bg-slate-900 hover:bg-slate-800 text-white rounded-xl h-11 px-6 text-xs font-semibold shadow-xs cursor-pointer"
+                    className="bg-slate-900 hover:bg-slate-800 text-white rounded-xl h-11 px-6 text-xs font-semibold shadow-sm cursor-pointer"
                   >
                     {passwordLoading ? 'Updating Password...' : 'Update Password'}
                   </Button>
@@ -2108,7 +2256,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
           {/* ─── TAB CONTENT: HELP & SUPPORT ─── */}
           {activeTab === 'help-support' && (
             <div className="space-y-6 animate-in fade-in duration-300">
-              <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs p-6 sm:p-8">
+              <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-4 sm:p-6 lg:p-8">
                 <h3 className="text-lg font-black text-gray-900 mb-2">Editorial Guidelines & Help Center</h3>
                 <p className="text-xs text-gray-500 mb-6">Standards and tips for submitting high quality news stories</p>
 
@@ -2134,14 +2282,15 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                     </p>
                   </div>
 
-                  <div className="p-4 rounded-xl border border-red-100 bg-red-50/30 flex items-center justify-between">
+                  <div className="p-4 rounded-xl border border-red-100 bg-red-50/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <p className="font-bold text-sm text-red-900">Need Immediate Assistance?</p>
                       <p className="text-xs text-red-700 mt-0.5">Contact the central newsdesk for urgent breaking updates.</p>
                     </div>
                     <Button
-                      onClick={() => alert("Editorial Desk Email: editorial@starnews.in")}
-                      className="bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold h-9 cursor-pointer"
+                      type="button"
+                      onClick={() => toast({ title: 'Editorial Desk Contact', description: 'Email editorial@starnews.in for urgent desk updates.' })}
+                      className="bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold h-9 w-full sm:w-auto cursor-pointer"
                     >
                       Contact Newsdesk
                     </Button>
@@ -2153,11 +2302,11 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
 
         </main>
 
-        {/* ─── RIGHT SIDEBAR (Matching Reference Image 3) ─── */}
-        <aside className="w-full xl:w-80 2xl:w-88 shrink-0 p-4 sm:p-6 lg:p-8 lg:pl-0 space-y-5">
+        {/* ─── RIGHT SIDEBAR (Below content on mobile/tablet | 3rd sticky col on desktop) ─── */}
+        <aside className="w-full lg:w-72 xl:w-80 shrink-0 p-3.5 sm:p-6 lg:p-8 lg:pl-0 space-y-5 lg:overflow-y-auto border-t lg:border-t-0 border-gray-200/70">
 
           {/* Card 1: Every story matters (With thick red left accent) */}
-          <div className="bg-white rounded-2xl border border-gray-200/80 border-l-4 border-l-red-600 p-5 shadow-xs">
+          <div className="bg-white rounded-2xl border border-gray-200/80 border-l-4 border-l-red-600 p-5 shadow-sm">
             <h4 className="text-sm font-bold text-red-600">Every story matters.</h4>
             <p className="text-xs text-gray-500 mt-1 leading-relaxed">
               Help us bring the truth to people, faster.
@@ -2165,7 +2314,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
           </div>
 
           {/* Card 2: Your Contributions / AT A GLANCE (4 Metrics) */}
-          <div className="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-xs">
+          <div className="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-sm">
             <div className="flex items-center gap-2.5 mb-4">
               <div className="w-7 h-7 rounded-lg bg-red-50 text-red-600 flex items-center justify-center shrink-0">
                 <BarChart2 className="w-4 h-4" />
@@ -2177,33 +2326,33 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
             </div>
 
             {/* 4 Stat Boxes (4-column grid) */}
-            <div className="grid grid-cols-4 gap-2 pt-1">
+            <div className="grid grid-cols-4 gap-1.5 sm:gap-2 pt-1">
 
               <div className="text-center p-2 rounded-xl bg-gray-50/80 border border-gray-100">
                 <span className="text-lg font-black text-gray-900 block leading-tight">{totalSubmissionsCount}</span>
-                <span className="text-[10px] font-semibold text-gray-400 block mt-0.5 leading-tight">Total</span>
+                <span className="text-[9px] sm:text-[10px] font-semibold text-gray-400 block mt-0.5 leading-tight">Total</span>
               </div>
 
               <div className="text-center p-2 rounded-xl bg-emerald-50/60 border border-emerald-100">
                 <span className="text-lg font-black text-emerald-700 block leading-tight">{publishedCount}</span>
-                <span className="text-[10px] font-semibold text-emerald-600 block mt-0.5 leading-tight">Published</span>
+                <span className="text-[9px] sm:text-[10px] font-semibold text-emerald-600 block mt-0.5 leading-tight">Published</span>
               </div>
 
               <div className="text-center p-2 rounded-xl bg-amber-50/60 border border-amber-100">
                 <span className="text-lg font-black text-amber-700 block leading-tight">{inReviewCount}</span>
-                <span className="text-[10px] font-semibold text-amber-600 block mt-0.5 leading-tight">In Review</span>
+                <span className="text-[9px] sm:text-[10px] font-semibold text-amber-600 block mt-0.5 leading-tight">In Review</span>
               </div>
 
               <div className="text-center p-2 rounded-xl bg-red-50/60 border border-red-100">
                 <span className="text-lg font-black text-red-700 block leading-tight">{rejectedCount}</span>
-                <span className="text-[10px] font-semibold text-red-600 block mt-0.5 leading-tight">Rejected</span>
+                <span className="text-[9px] sm:text-[10px] font-semibold text-red-600 block mt-0.5 leading-tight">Rejected</span>
               </div>
 
             </div>
           </div>
 
-          {/* Card 3: Quick Actions (From Reference Image 3) */}
-          <div className="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-xs">
+          {/* Card 3: Quick Actions */}
+          <div className="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-sm">
             <div className="flex items-center gap-2 mb-3">
               <Zap className="w-4 h-4 text-red-600" />
               <h4 className="text-xs font-bold text-gray-900 uppercase tracking-wider">Quick Actions</h4>
@@ -2212,7 +2361,8 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
             <div className="space-y-1">
 
               <button
-                onClick={() => { setEditingNewsItem(null); setActiveTab('submit-news') }}
+                type="button"
+                onClick={() => { setEditingNewsItem(null); switchTab('submit-news') }}
                 className="w-full text-left p-2.5 rounded-xl hover:bg-gray-50 transition-colors flex items-center justify-between group cursor-pointer"
               >
                 <div className="flex items-center gap-3">
@@ -2226,7 +2376,8 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
               </button>
 
               <button
-                onClick={() => setActiveTab('my-news')}
+                type="button"
+                onClick={() => switchTab('my-news')}
                 className="w-full text-left p-2.5 rounded-xl hover:bg-gray-50 transition-colors flex items-center justify-between group cursor-pointer"
               >
                 <div className="flex items-center gap-3">
@@ -2240,7 +2391,8 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
               </button>
 
               <button
-                onClick={() => setActiveTab('breaking-ticker')}
+                type="button"
+                onClick={() => switchTab('breaking-ticker')}
                 className="w-full text-left p-2.5 rounded-xl hover:bg-gray-50 transition-colors flex items-center justify-between group cursor-pointer"
               >
                 <div className="flex items-center gap-3">
@@ -2254,7 +2406,8 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
               </button>
 
               <button
-                onClick={() => setActiveTab('my-papers')}
+                type="button"
+                onClick={() => switchTab('my-papers')}
                 className="w-full text-left p-2.5 rounded-xl hover:bg-gray-50 transition-colors flex items-center justify-between group cursor-pointer"
               >
                 <div className="flex items-center gap-3">
@@ -2270,18 +2423,19 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
             </div>
           </div>
 
-          {/* Card 4: Need Help? (From Reference Image 3) */}
-          <div className="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-xs text-center">
+          {/* Card 4: Need Help? */}
+          <div className="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-sm text-center">
             <div className="w-8 h-8 rounded-full bg-red-50 text-red-600 flex items-center justify-center mx-auto mb-2 font-bold text-sm">
               ?
             </div>
             <h4 className="text-xs font-bold text-gray-900">Need Help?</h4>
-            <p className="text-[11px] text-gray-400 mt-0.5">We're here for you.</p>
+            <p className="text-[11px] text-gray-400 mt-0.5">We&apos;re here for you.</p>
 
             <Button
+              type="button"
               variant="outline"
               size="sm"
-              onClick={() => setActiveTab('help-support')}
+              onClick={() => switchTab('help-support')}
               className="mt-3 w-full rounded-xl border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 flex items-center justify-center gap-1.5 h-9 cursor-pointer"
             >
               <span>Visit Help Center</span>
@@ -2296,15 +2450,15 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
       {/* ─── SUBMISSION DETAIL MODAL ─── */}
       {selectedSubmission && (
         <div
-          className="fixed inset-0 bg-gray-900/40 backdrop-blur-xs flex items-center justify-center z-50 p-4 sm:p-6"
+          className="fixed inset-0 bg-gray-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6"
           onClick={() => setSelectedSubmission(null)}
         >
           <div
-            className="bg-white rounded-3xl max-w-2xl w-full max-h-[85vh] overflow-hidden shadow-2xl flex flex-col animate-in zoom-in-95 duration-200"
+            className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-hidden shadow-2xl flex flex-col animate-in zoom-in-95 duration-200"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="flex items-center justify-between p-5 border-b border-gray-100 bg-gray-50/80">
+            <div className="flex items-center justify-between p-4 sm:p-5 border-b border-gray-100 bg-gray-50/80">
               <div className="flex items-center gap-2.5">
                 <Badge className={`px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border-none ${selectedSubmission.approvalStatus === 'approved'
                   ? 'bg-emerald-50 text-emerald-700'
@@ -2319,6 +2473,8 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                 </span>
               </div>
               <button
+                type="button"
+                aria-label="Close submission preview"
                 className="h-8 w-8 rounded-full hover:bg-gray-200 flex items-center justify-center text-gray-400 hover:text-gray-600 cursor-pointer"
                 onClick={() => setSelectedSubmission(null)}
               >
@@ -2327,7 +2483,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
             </div>
 
             {/* Modal Scroll Area */}
-            <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-4">
+            <div className="p-4 sm:p-6 overflow-y-auto custom-scrollbar flex-1 space-y-4">
               <h3 className="text-xl font-bold text-gray-900 leading-snug">
                 {getArticleTitle(selectedSubmission)}
               </h3>
@@ -2392,12 +2548,13 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
             </div>
 
             {/* Modal Footer */}
-            <div className="p-4 border-t border-gray-100 bg-gray-50/80 flex items-center justify-between gap-3">
+            <div className="p-4 border-t border-gray-100 bg-gray-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <span className="text-xs text-gray-400 font-medium">
                 Submitted on {new Date(selectedSubmission.createdAt || Date.now()).toLocaleDateString()}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center justify-end gap-2 w-full sm:w-auto">
                 <Button
+                  type="button"
                   variant="outline"
                   size="sm"
                   className="rounded-xl border-gray-200 text-xs font-semibold h-9 cursor-pointer"
@@ -2406,6 +2563,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                   Close
                 </Button>
                 <Button
+                  type="button"
                   size="sm"
                   className="rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold h-9 cursor-pointer"
                   onClick={() => { handleEditNews(selectedSubmission); setSelectedSubmission(null) }}
@@ -2434,12 +2592,12 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
           : null
 
         return (
-          <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-in fade-in">
-            <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-gray-200 overflow-hidden">
-              <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+          <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
+            <div className="bg-white rounded-2xl max-w-md w-full max-h-[92vh] flex flex-col shadow-2xl border border-gray-200 overflow-hidden">
+              <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-gray-100 flex items-center justify-between shrink-0">
                 <div>
                   <h3 className="font-bold text-gray-900 text-sm">Crop Profile Photo</h3>
-                  <p className="text-[11px] text-gray-500">Drag photo & zoom to center your face inside the circle</p>
+                  <p className="text-[11px] text-gray-500">Drag photo &amp; zoom to center your face inside the circle</p>
                 </div>
                 <button
                   type="button"
@@ -2452,7 +2610,7 @@ const ReporterDashboard = ({ user, onLogout, onUserUpdated }) => {
                 </button>
               </div>
 
-              <div className="p-5 flex flex-col items-center gap-4">
+              <div className="p-4 sm:p-5 flex-1 overflow-y-auto flex flex-col items-center gap-4">
                 <div
                   className="relative rounded-2xl overflow-hidden bg-slate-900 border border-gray-200 touch-none select-none cursor-grab active:cursor-grabbing"
                   style={{ width: `${frameSize}px`, height: `${frameSize}px` }}

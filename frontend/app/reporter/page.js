@@ -6,7 +6,7 @@ import ReporterDashboard from '@/components/ReporterDashboard'
 import { auth, getFreshToken } from '@/lib/api'
 import { useToast } from '@/hooks/use-toast'
 import { auth as firebaseClientAuth } from '@/lib/firebase'
-import { onIdTokenChanged } from 'firebase/auth'
+import { onIdTokenChanged, signOut } from 'firebase/auth'
 
 export default function ReporterPage() {
     const [isLoggedIn, setIsLoggedIn] = useState(false)
@@ -118,9 +118,14 @@ export default function ReporterPage() {
         setLoading(false)
     }
 
-    const handleLogout = () => {
+    const handleLogout = async () => {
         localStorage.removeItem('token')
         localStorage.removeItem('reporterUser')
+        try {
+            if (firebaseClientAuth) await signOut(firebaseClientAuth)
+        } catch (err) {
+            console.warn('Sign out warning:', err)
+        }
         setUser(null)
         setIsLoggedIn(false)
     }
@@ -136,7 +141,7 @@ export default function ReporterPage() {
     if (!isLoggedIn) {
         return (
             <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-600 to-purple-700 p-4">
-                <div className="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md">
+                <div className="bg-white rounded-2xl shadow-2xl p-6 sm:p-8 w-full max-w-md">
                     <div className="text-center mb-8">
                         <div className="text-4xl mb-4">📰</div>
                         <h1 className="text-2xl font-bold text-gray-900">Reporter Panel</h1>

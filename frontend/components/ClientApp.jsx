@@ -285,7 +285,19 @@ const ClientApp = ({ initialNewsData, initialArticle = null }) => {
             <LanguageProvider>
                 <ErrorBoundary fallbackTitle="Dashboard Error" fallbackMessage="The dashboard encountered an error. Please refresh the page.">
                     <div className="min-h-screen bg-background">
-                        {currentView === 'reporter-dashboard' && <ReporterDashboard user={user} toast={toast} onLogout={handleLogout} setCurrentView={handleSetCurrentView} />}
+                        {currentView === 'reporter-dashboard' && (
+                            <ReporterDashboard
+                                user={user}
+                                toast={toast}
+                                onLogout={handleLogout}
+                                setCurrentView={handleSetCurrentView}
+                                onUserUpdated={(nextUser) => {
+                                    if (!nextUser) return
+                                    setUser(nextUser)
+                                    try { localStorage.setItem('reporterUser', JSON.stringify(nextUser)) } catch {}
+                                }}
+                            />
+                        )}
                         {currentView === 'admin-dashboard' && <AdminDashboard user={user} toast={toast} onLogout={handleLogout} setCurrentView={handleSetCurrentView} />}
                         {currentView === 'advertiser-dashboard' && <AdvertiserDashboard user={user} toast={toast} onLogout={handleLogout} setCurrentView={handleSetCurrentView} />}
                     </div>
